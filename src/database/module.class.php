@@ -236,19 +236,7 @@ class module extends base_qnaire_part
         if( !$expression_manager->evaluate( $db_next_module->precondition ) )
         {
           // before proceeding, delete any answer associated with the skipped module
-          foreach( $db_next_module->get_page_object_list() as $db_page )
-          {
-            $select = lib::create( 'database\select' );
-            $select->add_column( 'id' );
-            foreach( $db_page->get_question_list( $select ) as $question )
-            {
-              $db_answer = $answer_class_name::get_unique_record(
-                array( 'response_id', 'question_id' ),
-                array( $db_response->id, $question['id'] )
-              );
-              if( !is_null( $db_answer ) ) $db_answer->delete();
-            }
-          }
+          $db_response->delete_answers_in_module( $db_next_module );
 
           // now advance to the next module
           $db_next_module = $db_next_module->get_next_for_response( $db_response );

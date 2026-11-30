@@ -213,20 +213,21 @@ class page extends base_qnaire_part
       }
     }
 
-    // get the page one rank lower than the current
+    // get the next page and make sure its module is valid
     $db_next_page = $this->get_next();
-
     if( !is_null( $db_next_page ) )
     {
       try
       {
-        // make sure the page's module is valid
         $db_module = $db_next_page->get_module();
         if( !$expression_manager->evaluate( $db_module->precondition ) )
         {
           // if not valid then find the next module with a valid page and return that page
           while( true )
           {
+            // remove all answers belonging to this module as they should no longer be asked
+            $db_response->delete_answers_in_module( $db_module );
+
             $db_module = $db_module->get_next_for_response( $db_response );
             $db_next_page = is_null( $db_module ) ? NULL : $db_module->get_first_page_for_response( $db_response );
 
