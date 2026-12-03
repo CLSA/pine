@@ -95,7 +95,7 @@ class module extends \cenozo\service\module
           sprintf(
             '%s/respondent/run/q=%s',
             $session->get_application()->url,
-            urlencode( $db_qnaire->name )
+            rawurlencode( $db_qnaire->name )
           ),
           'anonymous_url'
         );
