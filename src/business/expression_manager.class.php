@@ -16,7 +16,9 @@ class expression_manager extends \cenozo\singleton
   /**
    * Constructor.
    * 
-   * @param database\qnaire|database\response $record The questionnaire or response context to evaluate expressions
+   * @param database\qnaire|database\response $record The questionnaire or response to use during evaluation
+   * @param object $answers Answers to use during evaluation (only used when first argument is qnaire)
+   * @param object $attributes Attributes to use during evaluation (only used when first argument is qnaire)
    * @throws exception\argument
    * @access protected
    */
@@ -29,12 +31,20 @@ class expression_manager extends \cenozo\singleton
       $this->db_qnaire = $record;
       $this->show_hidden = true;
       $this->db_response = NULL;
+
+      if (3 == count( $arguments ) )
+      {
+        $this->answers = $arguments[1];
+        $this->attributes = $arguments[2];
+      }
     }
     else if( is_a( $record, lib::get_class_name( 'database\response' ) ) )
     {
       $this->db_response = $record;
       $this->show_hidden = $this->db_response->show_hidden;
       $this->db_qnaire = $this->db_response->get_qnaire();
+      $this->answers = NULL;
+      $this->attributes = NULL;
     }
     else throw lib::create( 'exception\argument', 'record', $record, __METHOD__ );
   }
@@ -111,7 +121,11 @@ class expression_manager extends \cenozo\singleton
     $compiled = $this->compile( $expression );
     try
     {
-      $response = is_null( $this->db_response ) ? true : eval( sprintf( 'return (%s);', $compiled ) );
+      $response = (
+        is_null( $this->db_response ) && is_null( $this->answers ) && is_null( $this->attributes ) ?
+        true :
+        eval( sprintf( 'return (%s);', $compiled ) )
+      );
     }
     catch( \DivisionByZeroError $e )
     {
@@ -570,25 +584,40 @@ class expression_manager extends \cenozo\singleton
       if( is_null( $db_attribute ) )
         throw lib::create( 'exception\runtime', sprintf( 'Invalid attribute "%s"', $attribute_name ), __METHOD__ );
 
-      // if a response was provided replace the term with the attribute's value
+      // if a response or attributes were provided replace the term with the attribute's value
       $compiled = sprintf( '%%%s%%', $attribute_name );
-      if( !is_null( $this->db_response ) )
+      if( !is_null( $this->db_response ) || !is_null( $this->attributes ) )
       {
-        $db_response_attribute = $response_attribute_class_name::get_unique_record(
-          array( 'response_id', 'attribute_id' ),
-          array( $this->db_response->id, $db_attribute->id )
-        );
+        $value = NULL;
 
-        // Try creating any missing response attributes (this may happen with new attributes)
-        if( is_null( $db_response_attribute ) )
+        if( $this->db_response )
         {
-          $db_response_attribute = lib::create( 'database\response_attribute' );
-          $db_response_attribute->response_id = $this->db_response->id;
-          $db_response_attribute->attribute_id = $db_attribute->id;
-          // participant-specific attributes will always be NULL for anonymous respondents
-          $db_response_attribute->value =
-            $db_attribute->get_participant_value( $this->db_response->get_participant() );
-          $db_response_attribute->save();
+          $db_response_attribute = $response_attribute_class_name::get_unique_record(
+            array( 'response_id', 'attribute_id' ),
+            array( $this->db_response->id, $db_attribute->id )
+          );
+
+          // Try creating any missing response attributes (this may happen with new attributes)
+          if( is_null( $db_response_attribute ) )
+          {
+            $db_response_attribute = lib::create( 'database\response_attribute' );
+            $db_response_attribute->response_id = $this->db_response->id;
+            $db_response_attribute->attribute_id = $db_attribute->id;
+            // participant-specific attributes will always be NULL for anonymous respondents
+            $db_response_attribute->value =
+              $db_attribute->get_participant_value( $this->db_response->get_participant() );
+            $db_response_attribute->save();
+          }
+
+          $value = $db_response_attribute->value;
+        }
+        else
+        {
+          $value = (
+            array_key_exists( $db_attribute->name, $this->attributes ) ?
+            $this->attributes[$db_attribute->name] :
+            NULL
+          );
         }
 
         if( 'indicator' == $special_function )
@@ -597,7 +626,7 @@ class expression_manager extends \cenozo\singleton
 
           $db_lookup_item = $lookup_item_class_name::get_unique_record(
             array( 'lookup_id', 'identifier' ),
-            array( $db_lookup->id, $db_response_attribute->value )
+            array( $db_lookup->id, $value )
           );
 
           if( !is_null( $db_lookup_item ) )
@@ -609,8 +638,7 @@ class expression_manager extends \cenozo\singleton
         }
         else
         {
-          $compiled = is_null( $db_response_attribute->value ) ?
-            'null' : addslashes( $db_response_attribute->value );
+          $compiled = is_null( $value ) ? 'null' : addslashes( $value );
 
           // add quotes if required
           if( 'null' != $compiled &&
@@ -975,7 +1003,10 @@ class expression_manager extends \cenozo\singleton
 
       // if a response was provided and there is no override then replace the term with the attribute's value
       $compiled = sprintf( '$%s$', $this->term );
-      if( !is_null( $this->db_response ) && (
+      if( (
+        !is_null( $this->db_response ) ||
+        !is_null( $this->answers )
+      ) && (
         // make sure the question isn't overridden
         is_null( $db_override_question ) ||
         $db_question->page_id != $db_override_question->page_id ||
@@ -988,13 +1019,26 @@ class expression_manager extends \cenozo\singleton
         $db_question_option->rank >= $db_override_question_option->rank
       ) )
       {
-        $db_answer = $answer_class_name::get_unique_record(
-          array( 'response_id', 'question_id' ),
-          array( $this->db_response->id, $db_question->id )
-        );
-        $value = is_null( $db_answer ) ? NULL : util::json_decode( $db_answer->value );
-        $dkna = is_null( $db_answer ) ? false : $db_answer->is_dkna();
-        $refuse = is_null( $db_answer ) ? false : $db_answer->is_refuse();
+        if( !is_null( $this->db_response ) )
+        {
+          $db_answer = $answer_class_name::get_unique_record(
+            array( 'response_id', 'question_id' ),
+            array( $this->db_response->id, $db_question->id )
+          );
+          $value = is_null( $db_answer ) ? NULL : util::json_decode( $db_answer->value );
+          $dkna = is_null( $db_answer ) ? false : $db_answer->is_dkna();
+          $refuse = is_null( $db_answer ) ? false : $db_answer->is_refuse();
+        }
+        else
+        {
+          $value = (
+            array_key_exists( $db_question->name, $this->answers ) ?
+            $this->answers[$db_question->name] :
+            NULL
+          );
+          $dkna = false; // TODO: implement
+          $refuse = false; // TODO: implement
+        }
 
         if( 'empty' == $special_function ) $compiled = is_null( $value ) ? 'true' : 'false';
         else if( 'not_empty' == $special_function ) $compiled = is_null( $value ) ? 'false' : 'true';
@@ -1141,13 +1185,25 @@ class expression_manager extends \cenozo\singleton
   }
 
   /**
-   * Used by the manager to evaluate experssions within the context of a specific qnaire
+   * Used by the manager to evaluate expressions within the context of a specific qnaire
    * @var database\qnaire db_qnaire
    */
   private $db_qnaire = NULL;
 
   /**
-   * Used by the manager to evaluate experssions within the context of a specific response
+   * Used by the manager to evaluate expressions given specific answers (only used when db_qnaire is set)
+   * @var database\qnaire db_qnaire
+   */
+  private $answers = NULL;
+
+  /**
+   * Used by the manager to evaluate expressions given specific attributes (only used when db_qnaire is set)
+   * @var database\qnaire db_qnaire
+   */
+  private $attributes = NULL;
+
+  /**
+   * Used by the manager to evaluate expressions within the context of a specific response
    * @var database\response db_response
    */
   private $db_response = NULL;

@@ -127,22 +127,25 @@ class query extends \cenozo\service\query
             );
           }
 
-          if( array_key_exists( 'minimum', $record ) && 'date' != $record['type'] && !is_null( $record['minimum'] ) )
+          if( array_key_exists( 'type', $record ) && 'date' != $record['type'] )
           {
-            $processing = 'minimum';
-            $list[$index]['minimum'] = $expression_manager->compile(
-              $record['minimum'],
-              lib::create( 'database\question', $record['id'] )
-            );
-          }
+            if( array_key_exists( 'minimum', $record ) && !is_null( $record['minimum'] ) )
+            {
+              $processing = 'minimum';
+              $list[$index]['minimum'] = $expression_manager->compile(
+                $record['minimum'],
+                lib::create( 'database\question', $record['id'] )
+              );
+            }
 
-          if( array_key_exists( 'maximum', $record ) && 'date' != $record['type'] && !is_null( $record['maximum'] ) )
-          {
-            $processing = 'maximum';
-            $list[$index]['maximum'] = $expression_manager->compile(
-              $record['maximum'],
-              lib::create( 'database\question', $record['id'] )
-            );
+            if( array_key_exists( 'maximum', $record ) && !is_null( $record['maximum'] ) )
+            {
+              $processing = 'maximum';
+              $list[$index]['maximum'] = $expression_manager->compile(
+                $record['maximum'],
+                lib::create( 'database\question', $record['id'] )
+              );
+            }
           }
         }
 

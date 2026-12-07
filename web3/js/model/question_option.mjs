@@ -40,6 +40,8 @@ export class CN_model_question_option extends CN_model_base_qnaire_part {
         number_is_float: {
           title: "Allow Decimals",
           type: "boolean",
+          required: true,
+          get_default: () => false,
           is_hidden: () =>
             "add" == this.get_action_name() ||
             !this.get_action().get_property_value("extra").match(/^number/),

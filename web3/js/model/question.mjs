@@ -1,6 +1,7 @@
 const { CN_action_list } = await import(`${CENOZO_URL}/js/action/list.mjs`);
 const { CN_api } = await import(`${CENOZO_URL}/js/api.mjs`);
 const { CN_common } = await import(`${CENOZO_URL}/js/common.mjs`);
+const { CN_modal_confirm } = await import(`${CENOZO_URL}/js/modal/confirm.mjs`);
 const { CN_session } = await import(`${CENOZO_URL}/js/session.mjs`);
 import {
   CN_model_base_qnaire_part,
@@ -120,6 +121,8 @@ export class CN_model_question extends CN_model_base_qnaire_part {
         number_is_float: {
           title: "Allow Decimals",
           type: "boolean",
+          required: true,
+          get_default: () => false,
           is_hidden: () =>
             "add" == this.get_action_name() ||
             !this.get_action().get_property_value("type").match(/^number/),
@@ -221,4 +224,60 @@ export class CN_list_question extends CN_action_list {
 }
 
 export class CN_clone_question extends CN_clone_base_qnaire_part {}
-export class CN_view_question extends CN_view_base_qnaire_part {}
+export class CN_view_question extends CN_view_base_qnaire_part {
+  // TODONEXT: question_option list should only show for type=list questions (then commit and go back to developing page preview)
+
+  /**
+   * Extend parent method
+   */
+  async on_set_property(prop_name, run = true) {
+    const url = this.get_model().get_view_url(null, "api");
+
+    let options_removed = false;
+    if ("name" == prop_name) {
+      // see if the question has any dependencies
+      const response = await CN_api.get(url, { select: { column: "qnaire_dependencies" } });
+      const dependencies = JSON.parse(response.qnaire_dependencies);
+      if (dependencies) {
+        let message = `
+          The following parts of the questionnaire refer to this question in their precondition
+          and will automatically be updated to refer to the question's new name:
+          <ul>
+        `;
+        for (const table in dependencies) {
+          const table_name = CN_common.uc_words(table.replace("_", " "));
+          for (const column in dependencies[table]) {
+            message += `<li>${table_name} ${column}: ${dependencies[table][column].join(", ")}</li>\n`;
+          }
+        }
+        message += `
+          </ul>
+          Are you sure you wish to proceed?
+        `;
+        if (!(await CN_modal_confirm.create_and_open({ message: message }))) return;
+      }
+    } else if ("type" == prop_name) {
+      const new_type = this.get_property_value(prop_name);
+      if ("list" != new_type) {
+        // see if any options will be deleted due to this change
+        const response = await CN_api.get(url, { select: { column: "type" } });
+        if ("list" == response.type) {
+          const options = await CN_api.count(`${url}/question_option`);
+          if (0 < options) {
+            let message = `
+              By changing this question's type from "list" to "${new_type}" all question options will be deleted.
+              <br/>
+              <br/>
+              Are you sure you wish to proceed?
+            `;
+            if (!(await CN_modal_confirm.create_and_open({ message: message }))) return;
+            options_removed = true;
+          }
+        }
+      }
+    }
+
+    await super.on_set_property(prop_name, false);
+    if (run) await this.run(options_removed);
+  }
+}

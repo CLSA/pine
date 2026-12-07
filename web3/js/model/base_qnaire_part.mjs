@@ -50,6 +50,35 @@ export class CN_model_base_qnaire_part extends CN_base_model {
       },
     });
   }
+
+  /**
+   * ADD DOCS
+   */
+  async get_neighbour_view_url(id) {
+    const root_model = CN_session.get_root_model();
+    if (!root_model) return null;
+
+    const model_name = this.get_name();
+    const path_parts = [`qnaire/view/${root_model.get_identifier()}`];
+
+    if ("module" != model_name) {
+      const columns = [{ table: "module", column: "id", alias: "module_id" }];
+      if ("page" != model_name) {
+        columns.push({ table: "page", column: "id", alias: "page_id" });
+        if ("question" != model_name) columns.push({ table: "question", column: "id", alias: "question_id" });
+      }
+      const response = await CN_api.get(`${model_name}/${id}`, { select: { column: columns } });
+
+      path_parts.push(`module/view/${response.module_id}`);
+      if ("page" != model_name) {
+        path_parts.push(`page/view/${response.page_id}`);
+        if ("question" != model_name) path_parts.push(`question/view/${response.question_id}`);
+      }
+    }
+
+    path_parts.push(`${model_name}/view/${id}`);
+    return path_parts.join("/");
+  }
 }
 
 export class CN_clone_base_qnaire_part extends CN_base_action {
@@ -496,7 +525,7 @@ export class CN_view_base_qnaire_part extends CN_action_view {
     `);
     left_btn_group_el.append(previous_btn_el);
     previous_btn_el.addEventListener("click", async () => {
-      await CN_session.navigate_to(await this.#get_path(this.get_property_value("previous_id")));
+      await CN_session.navigate_to(await model.get_neighbour_view_url(this.get_property_value("previous_id")));
     });
 
     const next_btn_el = this.constructor.html(`
@@ -506,7 +535,7 @@ export class CN_view_base_qnaire_part extends CN_action_view {
     `);
     left_btn_group_el.append(next_btn_el);
     next_btn_el.addEventListener("click", async () => {
-      await CN_session.navigate_to(await this.#get_path(this.get_property_value("next_id")));
+      await CN_session.navigate_to(await model.get_neighbour_view_url(this.get_property_value("next_id")));
     });
 
     if (model.allow_edit())
@@ -523,34 +552,5 @@ export class CN_view_base_qnaire_part extends CN_action_view {
     }
 
     return footer_el;
-  }
-
-  /**
-   * ADD DOCS
-   */
-  async #get_path(id) {
-    const root_model = CN_session.get_root_model();
-    if (!root_model) return null;
-
-    const model_name = this.get_model().get_name();
-    const path_parts = [`qnaire/view/${root_model.get_identifier()}`];
-
-    if ("module" != model_name) {
-      const columns = [{ table: "module", column: "id", alias: "module_id" }];
-      if ("page" != model_name) {
-        columns.push({ table: "page", column: "id", alias: "page_id" });
-        if ("question" != model_name) columns.push({ table: "question", column: "id", alias: "question_id" });
-      }
-      const response = await CN_api.get(`${model_name}/${id}`, { select: { column: columns } });
-
-      path_parts.push(`module/view/${response.module_id}`);
-      if ("page" != model_name) {
-        path_parts.push(`page/view/${response.page_id}`);
-        if ("question" != model_name) path_parts.push(`question/view/${response.question_id}`);
-      }
-    }
-
-    path_parts.push(`${model_name}/view/${id}`);
-    return path_parts.join("/");
   }
 }

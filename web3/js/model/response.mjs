@@ -126,7 +126,7 @@ export class CN_display_response extends CN_base_action {
    */
   async on_load() {
     const model = this.get_model();
-    const [response, answers] = await Promise.all([
+    const [qnaire_response, answer_response] = await Promise.all([
       CN_api.get(model.get_view_url(null, "api"), {
         select: {
           column: [
@@ -140,11 +140,11 @@ export class CN_display_response extends CN_base_action {
       CN_api.get(`response/${model.get_identifier()}/question`),
     ]);
 
-    this.#uid = response.uid;
-    this.#qnaire_name = response.name;
-    this.#repeated = response.repeated;
-    this.#rank = response.rank;
-    this.#answers = answers;
+    this.#uid = qnaire_response.uid;
+    this.#qnaire_name = qnaire_response.name;
+    this.#repeated = qnaire_response.repeated;
+    this.#rank = qnaire_response.rank;
+    this.#answers = answer_response;
   }
 
   /**
