@@ -225,7 +225,7 @@ export class CN_list_question extends CN_action_list {
 
 export class CN_clone_question extends CN_clone_base_qnaire_part {}
 export class CN_view_question extends CN_view_base_qnaire_part {
-  // TODONEXT: question_option list should only show for type=list questions (then commit and go back to developing page preview)
+  // TODONEXT: question_option list should only show for type=list questions
 
   /**
    * Extend parent method

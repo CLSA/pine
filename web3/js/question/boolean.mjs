@@ -34,7 +34,6 @@ export class CN_question_boolean extends CN_base_question {
    */
   update_element() {
     super.update_element();
-    const q = this.get_question();
     const a = this.get_answer();
 
     this._update_description(this.#true_option, this.#true_btn_el);
@@ -56,39 +55,36 @@ export class CN_question_boolean extends CN_base_question {
   /**
    * Extends parent method
    */
-  _create_element() {
-    const el = super._create_element();
-    const q = this.get_question();
-
-    const options_div_el = this.constructor.html(`
+  _create_question_element() {
+    const question_el = this.constructor.html(`
       <div class="btn-group-vertical w-100" role="group" aria-label="question options">
         <button type="button" name="true" class="btn btn-light btn-outline-primary py-2">
-          <div class="d-flex"><div name="description"></div></div>
+          <div name="label" class="d-flex"><div name="description"></div></div>
         </button>
         <button type="button" name="false" class="btn btn-light btn-outline-primary py-2">
-          <div class="d-flex"><div name="description"></div></div>
+          <div name="label" class="d-flex"><div name="description"></div></div>
         </button>
       </div>
     `);
-    el.append(options_div_el);
 
-    this.#true_btn_el = options_div_el.querySelector("button[name=true]");
-    this.#true_btn_el.addEventListener("click", async () => {
+    this.#true_btn_el = question_el.querySelector("button[name=true]");
+    this.#true_btn_el.addEventListener("click", () => {
       const a = true === this.get_answer() ? null : true;
 
-      // update the UI now to speed up the change in checkboxes
+      // update the UI
       const i_el = this.#true_btn_el.querySelector("i[name=box]");
       if (true === a) {
         i_el.classList.replace("bi-square", "bi-x-square");
       } else {
         i_el.classList.replace("bi-x-square", "bi-square");
       }
+
       this.set_answer(a);
       this.run_event_listeners("answerchanged");
     });
 
-    this.#false_btn_el = options_div_el.querySelector("button[name=false]");
-    this.#false_btn_el.addEventListener("click", async () => {
+    this.#false_btn_el = question_el.querySelector("button[name=false]");
+    this.#false_btn_el.addEventListener("click", () => {
       const a = false === this.get_answer() ? null : false;
 
       // update the UI now to speed up the change in checkboxes
@@ -102,6 +98,6 @@ export class CN_question_boolean extends CN_base_question {
       this.run_event_listeners("answerchanged");
     });
 
-    return el;
+    return question_el;
   }
 }

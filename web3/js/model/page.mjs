@@ -112,8 +112,8 @@ export class CN_render_page extends CN_base_action {
   #record;
   #lang = null;
   #hotkey = false;
-  #question_record_list = [];
-  #question_element_list = [];
+  #question_list = [];
+  #element_list = [];
   #language_list = [];
   #attribute_list = null;
   #hotkey_btn_el;
@@ -139,9 +139,7 @@ export class CN_render_page extends CN_base_action {
    */
   set_disabled(disabled) {
     super.set_disabled(disabled);
-    this.#question_element_list.forEach(question_element => {
-      question_element.set_disabled(disabled)
-    });
+    this.#element_list.forEach(element => element.set_disabled(disabled));
   }
 
   /**
@@ -170,10 +168,10 @@ export class CN_render_page extends CN_base_action {
    * Extend parent method
    */
   async on_dom_remove() {
-    this.#question_record_list.forEach(question => {
-      if (question.tooltip) question.tooltip.dispose();
-      if (question.option_list) {
-        question.option_list.filter(o => o.tooltip).forEach(option => option.tooltip.dispose());
+    this.#question_list.forEach(q => {
+      if (q.tooltip) q.tooltip.dispose();
+      if (q.option_list) {
+        q.option_list.filter(o => o.tooltip).forEach(o => o.tooltip.dispose());
       }
     });
   }
@@ -202,15 +200,15 @@ export class CN_render_page extends CN_base_action {
     if (!this.#lang) this.#lang = this.#record.base_language_code;
 
     const attributes = JSON.stringify(
-      this.#attribute_list.reduce((obj, attribute) => {
-        obj[attribute.name] = null == attribute.value ? "" : attribute.value;
+      this.#attribute_list.reduce((obj, a) => {
+        obj[a.name] = null == a.value ? "" : a.value;
         return obj
       }, {})
     );
 
     const answers = JSON.stringify(
-      this.#question_record_list.reduce((obj, question, index) => {
-        if (question.visible) obj[question.name] = this.#question_element_list[index].get_answer();
+      this.#question_list.reduce((obj, q, q_index) => {
+        if (q.visible) obj[q.name] = this.#element_list[q_index].get_answer();
         return obj
       }, {})
     );
@@ -235,24 +233,19 @@ export class CN_render_page extends CN_base_action {
       CN_api.get(`qnaire/${this.#record.qnaire_id}/language`, { select: { column: "code" } }),
     ]);
 
-    question_response.forEach(question => {
-      question = {
-        ...question,
-        ...{
-          prompts: this.#parse_description_text(question.prompts),
-          popups: this.#parse_description_text(question.popups),
-        },
-      };
-      this.#collect_attributes(question);
+    question_response.forEach(q => {
+      q.prompts = this.#parse_description_text(q.prompts);
+      q.popups = this.#parse_description_text(q.popups);
+      this.#collect_attributes(q);
 
       // create or update questions
-      const question_index = this.#question_record_list.findIndex(q => q.name == question.name);
-      if (-1 == question_index) {
-        this.#question_record_list.push(question);
+      const found_index = this.#question_list.findIndex(temp_q => temp_q.name == q.name);
+      if (-1 == found_index) {
+        this.#question_list.push(q);
       } else {
-        this.#question_record_list[question_index] = {
-          ...this.#question_record_list[question_index],
-          ...question,
+        this.#question_list[found_index] = {
+          ...this.#question_list[found_index],
+          ...q,
         };
       }
     });
@@ -260,32 +253,27 @@ export class CN_render_page extends CN_base_action {
 
     // get all question options
     await Promise.all(
-      this.#question_record_list.filter(q => "list" == q.type).map(question =>
+      this.#question_list.filter(q => "list" == q.type).map(q =>
         (async () => {
-          (await CN_api.get(`${url}/question/${question.id}/question_option`, {
+          (await CN_api.get(`${url}/question/${q.id}/question_option`, {
             attributes: attributes,
             answers: answers,
             select: { column: ["*", "prompts", "popups"] },
             modifier: { order: "question_option.rank" },
-          })).map(option => {
-            option = {
-              ...option,
-              ...{
-                prompts: this.#parse_description_text(option.prompts),
-                popups: this.#parse_description_text(option.popups),
-              }
-            };
-            this.#collect_attributes(option);
+          })).map(o => {
+            o.prompts = this.#parse_description_text(o.prompts);
+            o.popups = this.#parse_description_text(o.popups);
+            this.#collect_attributes(o);
 
             // create or update options
-            if (!question.option_list) question.option_list = [];
-            const option_index = question.option_list.findIndex(q => q.name == option.name);
-            if (-1 == option_index) {
-              question.option_list.push(option);
+            if (!q.option_list) q.option_list = [];
+            const found_index = q.option_list.findIndex(temp_o => temp_o.name == o.name);
+            if (-1 == found_index) {
+              q.option_list.push(o);
             } else {
-              question.option_list[option_index] = {
-                ...question.option_list[option_index],
-                ...option,
+              q.option_list[found_index] = {
+                ...q.option_list[found_index],
+                ...o,
               };
             }
           });
@@ -293,7 +281,9 @@ export class CN_render_page extends CN_base_action {
       )
     );
 
-    // TODO: add extra operations for other question types (starting old module.js line 1700)
+    this.#attribute_list.sort((x, y) => x.name.localeCompare(y.name));
+
+    // TODO: check old module.js line 1700 for missing functionality
   }
 
   /**
@@ -368,34 +358,34 @@ export class CN_render_page extends CN_base_action {
     });
 
     // add questions that haven't already been added yet (setting visibility as we go)
-    let last_visible_question = null;
+    let last_visible_q = null;
     const questions_div_el = this.get_body_element();
-    this.#question_record_list.forEach((question, index) => {
-      let question_element = this.#question_element_list[index];
-      if (!question_element) {
-        question_element = CN_question.create_question(question.type, questions_div_el);
-        question_element.set_lang(this.#lang);
-        question_element.set_question(question);
-        question_element.add_event_listener("answerchanged", this.run.bind(this));
-        questions_div_el.append(question_element.get_element());
+    this.#question_list.forEach((q, q_index) => {
+      let element = this.#element_list[q_index];
+      if (!element) {
+        element = CN_question.create_question(q.type, questions_div_el);
+        element.set_lang(this.#lang);
+        element.set_question(q);
+        element.add_event_listener("answerchanged", this.run.bind(this));
+        questions_div_el.append(element.get_element());
 
-        question.hr_element = this.constructor.html('<hr class="my-4"></hr>');
-        questions_div_el.append(question.hr_element);
+        q.hr_element = this.constructor.html('<hr class="my-4"></hr>');
+        questions_div_el.append(q.hr_element);
 
-        this.#question_element_list[index] = question_element;
+        this.#element_list[q_index] = element;
       }
 
-      question_element.set_lang(this.#lang);
-      question_element.set_question(question);
-      question_element.update_element();
+      element.set_lang(this.#lang);
+      element.set_question(q);
+      element.update_element();
 
       // update HR visibility
-      this.constructor.set_hidden(question.hr_element, "comment" == question.type || !question.visible);
-      if (question.visible) last_visible_question = question;
+      this.constructor.set_hidden(q.hr_element, "comment" == q.type || !q.visible);
+      if (q.visible) last_visible_q = q;
     });
 
     // hide the last <hr>
-    if (last_visible_question) this.constructor.hide(last_visible_question.hr_element);
+    if (last_visible_q) this.constructor.hide(last_visible_q.hr_element);
 
     // add active attributes
     const attributes_div_el = this.get_element().querySelector("div[name=attributes]");
@@ -408,24 +398,24 @@ export class CN_render_page extends CN_base_action {
       if (0 == this.#attribute_list.length) {
         attributes_div_el.innerHTML = "There are no active attributes on this page.";
       } else {
-        this.#attribute_list.filter(a => !a.form_input).forEach((attribute, attribute_index) => {
+        this.#attribute_list.filter(a => !a.form_input).forEach((a, a_index) => {
           const attribute_div_el = this.constructor.html('<div name="attribute" class="row"></div>');
-          if (0 < attribute_index) attribute_div_el.classList.add("mt-1");
+          if (0 < a_index) attribute_div_el.classList.add("mt-1");
           CN_element_label.append(attribute_div_el, {
-            for: `attribute-${attribute.name}`,
-            value: attribute.name,
+            for: `attribute-${a.name}`,
+            value: a.name,
             class: "col-sm-3",
           });
-          attribute.form_input = new CN_input_string(attribute_div_el, {
-            id: `attribute-${attribute.name}`,
-            get_default: () => attribute.value,
+          a.form_input = new CN_input_string(attribute_div_el, {
+            id: `attribute-${a.name}`,
+            get_default: () => a.value,
             class: "col-sm-9",
             on_change: async (form_input) => {
-              attribute.value = form_input.get_value();
+              a.value = form_input.get_value();
               await this.run();
             },
           });
-          attribute_div_el.append(attribute.form_input.get_element());
+          attribute_div_el.append(a.form_input.get_element());
           attributes_div_el.append(attribute_div_el);
         });
       }
@@ -577,9 +567,9 @@ export class CN_render_page extends CN_base_action {
     if (CN_common.is_string(question_or_option.precondition)) {
       const matches = question_or_option.precondition.match(/@[A-Za-z0-9_]+@|\bshowhidden\b/g);
       if (null != matches && 0 < matches.length) {
-        matches.map(attribute => attribute.replace(/@/g, "")).forEach(attribute => {
-          if (!this.#attribute_list.find(a => a.name == attribute)) {
-            this.#attribute_list.push({ name: attribute, value: null });
+        matches.map(name => name.replace(/@/g, "")).forEach(name => {
+          if (!this.#attribute_list.find(a => a.name == name)) {
+            this.#attribute_list.push({ name: name, value: null });
           }
         });
       }

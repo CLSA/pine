@@ -2112,7 +2112,7 @@ cenozoApp.defineModule({
               if (this.previewMode) {
                 this.activeAttributeList.forEach((attribute) => {
                   var qualifier = "showhidden" == attribute.name ? "\\b" : "@";
-                  var re = new RegExp(qualifier + attribute.name + qualifier);
+                  var re = new RegExp(qualifier + attribute.name + qualifier, "g");
                   var value = attribute.value;
                   if (null == value) {
                     // do nothing
@@ -2159,7 +2159,6 @@ cenozoApp.defineModule({
                       fnName = "extra()";
                     } else if ("value(" == fnName.substr(0, 6)) {
                       pathName = match.match(/value\("([^"]+)"\)/)[1];
-                      //pathName = fnName.match(/value\("([^"]+)"\)/)[1];
                       fnName = "value()";
                     }
                   }

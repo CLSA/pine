@@ -616,7 +616,7 @@ class expression_manager extends \cenozo\singleton
           $value = (
             array_key_exists( $db_attribute->name, $this->attributes ) ?
             $this->attributes[$db_attribute->name] :
-            NULL
+            '' // assume an empty string when no attribute is provided, since v2's client-side assumed this
           );
         }
 
@@ -1034,10 +1034,10 @@ class expression_manager extends \cenozo\singleton
           $value = (
             array_key_exists( $db_question->name, $this->answers ) ?
             $this->answers[$db_question->name] :
-            NULL
+            NULL // assume no answer when one isn't provided
           );
-          $dkna = false; // TODO: implement
-          $refuse = false; // TODO: implement
+          $dkna = is_object( $value ) && property_exists( $value, 'dkna' ) && $value->dkna;
+          $refuse = is_object( $value ) && property_exists( $value, 'refuse' ) && $value->refuse;
         }
 
         if( 'empty' == $special_function ) $compiled = is_null( $value ) ? 'true' : 'false';

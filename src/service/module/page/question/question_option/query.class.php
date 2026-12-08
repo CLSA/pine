@@ -119,7 +119,7 @@ class query extends \cenozo\service\query
         $list[$index]['selected'] = false;
         foreach( $decoded_value as $item )
         {
-          if( is_object( $item ) ) 
+          if( is_object( $item ) )
           {
             if( $record['id'] == $item->id )
             {
@@ -141,7 +141,7 @@ class query extends \cenozo\service\query
                   $item->value->value,
                   !is_null( $unit_list_enum ) &&
                   array_key_exists( $lang, $unit_list_enum ) &&
-                  array_key_exists( $unit, $unit_list_enum[$lang] ) ? 
+                  array_key_exists( $unit, $unit_list_enum[$lang] ) ?
                     $unit_list_enum[$lang][$unit] : $unit
                 );
               }
