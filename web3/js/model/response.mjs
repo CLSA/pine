@@ -185,7 +185,7 @@ export class CN_display_response extends CN_base_action {
                     question_el.append(this.constructor.html(`<img class="w-100" src="${question.file}"></img>`));
                   } else {
                     question_el.append(this.constructor.html(`
-                      <span name="answer" class="ms-2 py-1 px-2 border border-2 border-primary fw-bold">
+                      <span name="answer" class="ms-2 px-1 border border-2 border-primary fw-bold">
                         (file is missing)
                       </span>
                     `));
@@ -197,40 +197,42 @@ export class CN_display_response extends CN_base_action {
                     `));
                   } else {
                     question_el.append(this.constructor.html(`
-                      <span name="answer" class="ms-2 py-1 px-2 border border-2 border-primary fw-bold">
+                      <span name="answer" class="ms-2 px-1 border border-2 border-primary fw-bold">
                         (file is missing)
                       </span>
                     `));
                   }
                 } else if ("list" == question.type) {
                   if (0 < question.option_list.length) {
-                    const options_el = this.constructor.html('<div name="options" class="my-2"></div>');
+                    const options_el = this.constructor.html(
+                      '<div name="options" class="rounded border border-1 my-2"></div>'
+                    );
                     question_el.append(options_el);
                     question.option_list.forEach(option => {
-                      const option_el = this.constructor.html('<div name="option"></div>');
+                      const option_el = this.constructor.html('<div name="option" class="my-1"></div>');
                       options_el.append(option_el);
                       if (option.description) {
                         option_el.append(this.constructor.html(`
-                          <span name="description" class="ms-4">
+                          <div name="description" class="ms-4">
                             <i class="bi bi-${option.selected ? "x-square" : "square"}"></i>
                             ${option.description}
                             ${
                               option.value ?
                               `
-                                <span class="ms-2 py-1 px-2 border border-2 border-primary fw-bold">
+                                <span class="ms-2 px-1 border border-2 border-primary fw-bold">
                                   ${option.value}
                                 </span>
                               ` :
                               ""
                             }
-                          </span>
+                          </div>
                         `));
                       }
                     });
                   }
                 } else if (!["comment", "device", "list"].includes(question.type)) {
                   question_el.append(this.constructor.html(`
-                    <span name="answer" class="ms-2 py-1 px-2 border border-2 border-primary fw-bold">
+                    <span name="answer" class="ms-2 px-1 border border-2 border-primary fw-bold">
                       ${null == question.answer ? "(empty)" : question.answer}
                     </span>
                   `));

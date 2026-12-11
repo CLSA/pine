@@ -149,6 +149,16 @@ export class CN_model_qnaire extends CN_base_model {
             "interviewer" == CN_session.get("role", "name") ||
             this.get_action().get_property_value("anonymous") ||
             this.get_action().get_property_value("readonly"),
+          on_change: async (form_input, valid) => {
+            const action = this.get_action();
+            await action.on_property_change("stages", valid);
+            if ("view" == this.get_action_name() && form_input.get_value()) {
+              const update_model_list = ["deviation_type", "device", "qnaire_consent_type_confirm", "stage"];
+              this.get_child_model_list()
+                .filter(model => update_model_list.includes(model.get_name()))
+                .forEach(model => model.run());
+            }
+          },
         },
         closed: {
           title: "Closed",

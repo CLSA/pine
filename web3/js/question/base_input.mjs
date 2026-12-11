@@ -16,10 +16,18 @@ export class CN_question_base_input extends CN_base_question {
   }
 
   /**
+   * ADD DOCS
+   */
+  get_form_input() {
+    return this.#form_input;
+  }
+
+  /**
    * Extend parent method
    */
-  get_input_type() {
-    return this.get_question().type;
+  set_answer(answer) {
+    super.set_answer(answer);
+    if (this.is_dkna() || this.is_refuse()) this.#form_input.set_value(null);
   }
 
   /**
@@ -32,13 +40,41 @@ export class CN_question_base_input extends CN_base_question {
   /**
    * Extend parent method
    */
-  _create_question_element() {
-    const question_el = this.constructor.html("<div></div>");
-    this.#form_input = CN_input.create_input(this.get_input_type(), question_el, {
+  update_element() {
+    super.update_element();
+
+    // TODO: implement question.incomplete
+  }
+
+  /**
+   * ADD DOCS
+   */
+  _get_input_type() {
+    return this.get_question().type;
+  }
+
+  /**
+   * ADD DOCS
+   */
+  _get_input_params() {
+    return {
       id: `question-${this.get_question().id}`,
       required: true,
-      on_change: this.run_event_listeners.bind(this, "answerchanged"),
-    });
+      on_change: async (form_input, valid) => {
+        if (valid) {
+          this.set_answer(form_input.get_value_for_record());
+          this.run_event_listeners("answerchanged");
+        }
+      },
+    };
+  }
+
+  /**
+   * Extend parent method
+   */
+  _create_question_element() {
+    const question_el = this.constructor.html("<div></div>");
+    this.#form_input = CN_input.create_input(this._get_input_type(), question_el, this._get_input_params());
     question_el.append(this.#form_input.get_element());
     return question_el;
   }

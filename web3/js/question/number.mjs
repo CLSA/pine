@@ -17,7 +17,7 @@ export class CN_question_number extends CN_question_base_input {
   /**
    * Extend parent method
    */
-  get_input_type() {
+  _get_input_type() {
     return this.get_question().number_is_float ? "float" : "integer";
   }
 }

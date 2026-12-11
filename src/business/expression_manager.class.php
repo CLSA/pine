@@ -102,10 +102,7 @@ class expression_manager extends \cenozo\singleton
   public function validate( $precondition )
   {
     try { $this->evaluate( $precondition ); }
-    catch( \cenozo\exception\runtime $e )
-    {
-      return sprintf( "%s\n\n%s", $e->get_raw_message(), $e->get_previous()->get_raw_message() );
-    }
+    catch( \cenozo\exception\runtime $e ) { return $e->get_raw_message(); }
     return NULL;
   }
 

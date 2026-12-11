@@ -1,6 +1,7 @@
 const { CN_base_element } = await import(`${CENOZO_URL}/js/element/base_element.mjs`);
 const { CN_common } = await import(`${CENOZO_URL}/js/common.mjs`);
 import * as i18n_data from "../i18n/question.mjs";
+import { CN_update_description } from "../model/page.mjs";
 
 /**
  * @event answerchanged: ran when the question's answer is changed
@@ -38,6 +39,12 @@ export class CN_base_question extends CN_base_element {
   set_lang(lang) { this.#lang = lang; }
   get_answer(answer) { return this.#answer; }
   set_answer(answer) { this.#answer = answer; }
+  is_dkna() {
+    return CN_common.is_object(this.#answer) && this.#answer.hasOwnProperty("dkna") && this.#answer.dkna;
+  }
+  is_refuse() {
+    return CN_common.is_object(this.#answer) && this.#answer.hasOwnProperty("refuse") && this.#answer.refuse;
+  }
   get_question(question) { return this.#question; }
 
   /**
@@ -95,6 +102,8 @@ export class CN_base_question extends CN_base_element {
         selected ? "bi-x-square" : "bi-square"
       );
     }
+
+    this.set_disabled(!this.#question.change_allowed);
   }
 
   /**
@@ -122,7 +131,7 @@ export class CN_base_question extends CN_base_element {
     el.append(question_el);
 
     if ("comment" != this.#question.type) {
-      const dkna_refuse_el = this.constructor.html('<div class="btn-group w-100"></div>');
+      const dkna_refuse_el = this.constructor.html('<div class="btn-group w-100 mt-1"></div>');
 
       if (this.#question.dkna_allowed) {
         this.#dkna_btn_el = this.constructor.html(`
@@ -189,12 +198,10 @@ export class CN_base_question extends CN_base_element {
    * ADD DOCS
    */
   _update_description(question_or_option, el) {
-    const label_el = el.querySelector("div[name=label]");
-    label_el.querySelector("div[name=description]").innerHTML = question_or_option.prompts[this.#lang];
-
-    let popup = null;
-    if (question_or_option.popups[this.#lang] || question_or_option.miminum || question_or_option.maximum) {
-      popup = question_or_option.popups[this.#lang];
+    // add min/max details to the popup
+    let popup = question_or_option.popups[this.#lang];
+    if (question_or_option.miminum || question_or_option.maximum) {
+      if (!popup) popup = "";
       if (["string", "text"].includes(question_or_option.type || question_or_option.extra)) {
         if (null != question_or_option.maximum) {
           popup += ` [maximum ${question_or_option.maximum} ${this.t("characters")}]`;
@@ -207,31 +214,11 @@ export class CN_base_question extends CN_base_element {
       }
     }
 
-    let i_el = label_el.querySelector("i[name=tooltip]");
-    if (popup) {
-      if (!i_el) {
-        i_el = this.constructor.html(`
-          <i
-            name="tooltip"
-            class="bi bi-info-circle-fill me-1"
-            data-bs-toggle="tooltip"
-            data-bs-html="true"
-            data-bs-title="${popup.replace(/"/g, "&quot;")}"
-          ></i>
-        `);
-        label_el.prepend(i_el);
-        question_or_option.tooltip = new bootstrap.Tooltip(i_el);
-      } else {
-        i_el.setAttribute('data-bs-title', popup.replace(/"/g, "&quot;"));
-      }
-    } else {
-      if (question_or_option.tooltip) {
-        question_or_option.tooltip.dispose();
-        question_or_option.tooltip = null;
-      }
-      if (i_el) {
-        i_el.remove();
-      }
-    }
+    question_or_option.tooltip = CN_update_description(
+      question_or_option.prompts[this.#lang],
+      popup,
+      el,
+      question_or_option.tooltip
+    );
   }
 }

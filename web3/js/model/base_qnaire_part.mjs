@@ -31,7 +31,7 @@ export class CN_model_base_qnaire_part extends CN_base_model {
         name: {
           title: "Name",
           format: "question_option" == type ? "alpha_num" : null,
-          regex: ["page","question"].includes(type) ? "^[a-zA-Z_][a-zA-Z0-9_]*$" : "",
+          regex: ["page", "question"].includes(type) ? "^[a-zA-Z_][a-zA-Z0-9_]*$" : "",
         },
         precondition: {
           title: "Precondition",
@@ -78,6 +78,17 @@ export class CN_model_base_qnaire_part extends CN_base_model {
 
     path_parts.push(`${model_name}/view/${id}`);
     return path_parts.join("/");
+  }
+
+  /**
+   * Extend parent method
+   */
+  get_view_url(id = null, type = "url") {
+    if ("api" == type) {
+      if (null == id) id = this.get_identifier();
+      return `${this.get_name()}/${id}`;
+    }
+    return super.get_view_url(id, type);
   }
 }
 

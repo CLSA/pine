@@ -1,5 +1,6 @@
 const { CN_api } = await import(`${CENOZO_URL}/js/api.mjs`);
 const { CN_base_action } = await import(`${CENOZO_URL}/js/action/base_action.mjs`);
+const { CN_base_element } = await import(`${CENOZO_URL}/js/element/base_element.mjs`);
 const { CN_common } = await import(`${CENOZO_URL}/js/common.mjs`);
 const { CN_element_card } = await import(`${CENOZO_URL}/js/element/card.mjs`);
 const { CN_element_label } = await import(`${CENOZO_URL}/js/element/label.mjs`);
@@ -109,9 +110,12 @@ export class CN_view_page extends CN_view_base_qnaire_part {
 
 export class CN_render_page extends CN_base_action {
   #qnaire_navigator;
+  #show_hidden = true; // TODO: look for show_hidden url query when rendering a response
   #record;
   #lang = null;
   #hotkey = false;
+  #module_tooltip;
+  #page_tooltip;
   #question_list = [];
   #element_list = [];
   #language_list = [];
@@ -189,6 +193,10 @@ export class CN_render_page extends CN_base_action {
         "name",
         "previous_id",
         "next_id",
+        "module_prompts",
+        "module_popups",
+        "prompts",
+        "popups",
         { table: "qnaire", column: "variable_suffix" },
         { table: "page", column: "id", alias: "page_id" },
         { table: "module", column: "id", alias: "module_id" },
@@ -196,6 +204,13 @@ export class CN_render_page extends CN_base_action {
         { table: "base_language", column: "code", alias: "base_language_code" },
       ] }
     });
+
+    this.#record.module_prompts = this.#parse_description_text(this.#record.module_prompts);
+    this.#record.module_popups = this.#parse_description_text(this.#record.module_popups);
+    this.#record.page_prompts = this.#parse_description_text(this.#record.prompts);
+    delete this.#record.prompts;
+    this.#record.page_popups = this.#parse_description_text(this.#record.popups);
+    delete this.#record.popups;
 
     if (!this.#lang) this.#lang = this.#record.base_language_code;
 
@@ -255,7 +270,7 @@ export class CN_render_page extends CN_base_action {
     await Promise.all(
       this.#question_list.filter(q => "list" == q.type).map(q =>
         (async () => {
-          (await CN_api.get(`${url}/question/${q.id}/question_option`, {
+          (await CN_api.get(`question/${q.id}/question_option`, {
             attributes: attributes,
             answers: answers,
             select: { column: ["*", "prompts", "popups"] },
@@ -357,17 +372,41 @@ export class CN_render_page extends CN_base_action {
       }
     });
 
-    // add questions that haven't already been added yet (setting visibility as we go)
+    // now display the module, page and question list
+    const body_el = this.get_body_element();
+
+    if (this.#record) {
+      this.#module_tooltip = CN_update_description(
+        this.#record.module_prompts[this.#lang],
+        this.#record.module_popups[this.#lang],
+        body_el.querySelector("div[name=module]"),
+        this.#module_tooltip
+      );
+
+      this.#page_tooltip = CN_update_description(
+        this.#record.page_prompts[this.#lang],
+        this.#record.page_popups[this.#lang],
+        body_el.querySelector("div[name=page]"),
+        this.#page_tooltip
+      );
+    }
+
+    // add questions one time only (setting visibility as we go)
     let last_visible_q = null;
-    const questions_div_el = this.get_body_element();
+    const questions_div_el = body_el.querySelector("div[name=questions]");
     this.#question_list.forEach((q, q_index) => {
       let element = this.#element_list[q_index];
       if (!element) {
-        element = CN_question.create_question(q.type, questions_div_el);
+        const audio_matches = q.type.match(/^audio \((.*)\)$/);
+        element = CN_question.create_question(
+          audio_matches ? "audio" : q.type.replace(/ /g, "_"),
+          questions_div_el,
+        );
         element.set_lang(this.#lang);
         element.set_question(q);
         element.add_event_listener("answerchanged", this.run.bind(this));
         questions_div_el.append(element.get_element());
+        if (audio_matches) element.set_audio_type(audio_matches[1]);
 
         q.hr_element = this.constructor.html('<hr class="my-4"></hr>');
         questions_div_el.append(q.hr_element);
@@ -485,7 +524,17 @@ export class CN_render_page extends CN_base_action {
    * Extend parent method
    */
   _create_body_element() {
-    return this.constructor.html('<div name="questions"></div>');
+    return this.constructor.html(`
+      <div>
+        <div name="module">
+          <div name="label" class="d-flex"><div name="description"></div></div>
+        </div>
+        <div name="page">
+          <div name="label" class="d-flex"><div name="description"></div></div>
+        </div>
+        <div name="questions"></div>
+      </div>
+    `);
   }
 
   /**
@@ -536,18 +585,16 @@ export class CN_render_page extends CN_base_action {
   /**
    * ADD DOCS
    */
-  #parse_description_text(text, show_hidden = null) {
+  #parse_description_text(text) {
     var lang = null;
     if (!CN_common.is_string(text)) text = "";
     return text.split("`").reduce((obj, part) => {
-      if (null !== show_hidden) {
-        // replace hidden and reverse-hidden codes
-        part = (
-          show_hidden ?
-          part.replace(/{{!.*!}}/sg, "").replace(/{{/sg, "").replace(/}}/sg, "") :
-          part.replace(/{{!/sg, "").replace(/!}}/sg, "").replace(/{{.*}}/sg, "")
-        );
-      }
+      // replace hidden and reverse-hidden codes
+      part = (
+        this.#show_hidden ?
+        part.replace(/{{!.*!}}/sg, "").replace(/{{/sg, "").replace(/}}/sg, "") :
+        part.replace(/{{!/sg, "").replace(/!}}/sg, "").replace(/{{.*}}/sg, "")
+      );
 
       if (null == lang) {
         lang = part;
@@ -575,4 +622,34 @@ export class CN_render_page extends CN_base_action {
       }
     }
   }
+}
+
+export function CN_update_description(prompt, popup, el, tooltip) {
+  const label_el = el.querySelector("div[name=label]");
+  label_el.querySelector("div[name=description]").innerHTML = prompt;
+
+  let new_tooltip = null;
+  let i_el = label_el.querySelector("i[name=tooltip]");
+  if (popup) {
+    if (!i_el) {
+      i_el = CN_base_element.html(`
+        <i
+          name="tooltip"
+          class="bi bi-info-circle-fill me-1"
+          data-bs-toggle="tooltip"
+          data-bs-html="true"
+          data-bs-title="${popup.replace(/"/g, "&quot;")}"
+        ></i>
+      `);
+      label_el.prepend(i_el);
+      new_tooltip = new bootstrap.Tooltip(i_el);
+    } else {
+      i_el.setAttribute('data-bs-title', popup.replace(/"/g, "&quot;"));
+    }
+  } else {
+    if (tooltip) tooltip.dispose();
+    if (i_el) i_el.remove();
+  }
+
+  return new_tooltip;
 }

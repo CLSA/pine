@@ -149,6 +149,14 @@ cenozoApp.defineModule({
     module.addInput("", "default_answer", {
       title: "Default Answer",
       type: "string",
+      isExcluded: function ($state, model) {
+        return (
+          !model.viewModel.record.type ||
+          !["boolean", "date", "number", "string", "text", "time"].includes(model.viewModel.record.type) ?
+          true :
+          "add"
+        );
+      },
     });
     module.addInput("", "note", { title: "Note", type: "text" });
     module.addInput("", "parent_name", {

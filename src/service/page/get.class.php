@@ -112,11 +112,6 @@ class get extends \cenozo\service\get
             {
               $message = sprintf( 'The default answer for question "%s" is invalid.', $question['name'] );
               log::warning( $message );
-
-              if( $db_qnaire->debug )
-              {
-                throw lib::create( 'exception\notice', sprintf( 'Warning! %s', $message ), __METHOD__, $e );
-              }
             }
 
             // default answers enclosed in single or double quotes must be compiled as strings (descriptions)

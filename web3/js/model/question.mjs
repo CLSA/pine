@@ -70,7 +70,17 @@ export class CN_model_question extends CN_model_base_qnaire_part {
     return {
       ...await super.clone_properties(),
       ...{
-        type: { title: "Type", type: "enum" },
+        type: {
+          title: "Type",
+          type: "enum",
+          on_change: async (form_input, valid) => {
+            const action = this.get_action();
+            await action.on_property_change("type", valid);
+            if ("view" == this.get_action_name() && "list" == form_input.get_value()) {
+              this.get_child_model_list().find(model => "question_option" == model.get_name()).run();
+            }
+          },
+        },
         export: { title: "Export", type: "boolean", help: "Whether answers to this question are exported." },
         change_allowed: {
           title: "Allow Answer to be Changed",
@@ -159,10 +169,35 @@ export class CN_model_question extends CN_model_base_qnaire_part {
             or the maximum number of characters for string or text questions.
           `,
         },
-        default_answer: { title: "Default Answer" },
+        default_answer: {
+          title: "Default Answer",
+          is_hidden: () => !["boolean", "date", "number", "string", "text", "time"].includes(
+            this.get_action().get_property_value("type")
+          ),
+          on_change: async (form_input, valid) => {
+            // encode as JSON first, if possible
+            let value = form_input.get_value();
+            try { value = JSON.parse(value); } catch (error) {}
+            value = JSON.stringify(value);
+            await form_input.set_value(value);
+            await this.get_action().on_property_change("default_answer", valid);
+          },
+        },
         note: { title: "Note", type: "text" },
       },
     };
+  }
+
+  /**
+   * Extend parent method
+   */
+  get_child_model_list() {
+    const action = this.get_action();
+    return (
+      "view" == action.get_type() && "list" != action.get_property_value("type") ?
+      super.get_child_model_list().filter(model => "question_option" != model.get_name()) :
+      super.get_child_model_list()
+    );
   }
 
   /**
@@ -225,8 +260,6 @@ export class CN_list_question extends CN_action_list {
 
 export class CN_clone_question extends CN_clone_base_qnaire_part {}
 export class CN_view_question extends CN_view_base_qnaire_part {
-  // TODONEXT: question_option list should only show for type=list questions
-
   /**
    * Extend parent method
    */

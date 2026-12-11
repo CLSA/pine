@@ -16,16 +16,34 @@ class query extends \cenozo\service\query
   protected function get_record_list()
   {
     $respondent_class_name = lib::get_class_name( 'database\respondent' );
+    $version3 = lib::create( 'business\session' )->version3;
 
     $list = parent::get_record_list();
 
-    // if we got the question_option from a respondent then compile any attribute or response variables in the description
+    // if we got the question_option from a respondent then compile the description
     $token = $this->get_argument( 'token', false );
-    if( $token )
+    if( $token || $version3 )
     {
-      $db_respondent = $respondent_class_name::get_unique_record( 'token', $token );
-      $db_response = is_null( $db_respondent ) ? NULL : $db_respondent->get_current_response();
-      $expression_manager = lib::create( 'business\expression_manager', $db_response );
+      $db_qnaire = $this->get_parent_record()->get_qnaire();
+      $db_response = NULL;
+      $expression_manager = NULL;
+
+      if( $token )
+      {
+        $db_respondent = $respondent_class_name::get_unique_record( 'token', $token );
+        $db_response = is_null( $db_respondent ) ? NULL : $db_respondent->get_current_response();
+        $expression_manager = lib::create( 'business\expression_manager', $db_response );
+      }
+      else
+      {
+        $answers = $this->get_argument( 'answers', NULL );
+        if( is_string( $answers ) ) $answers = util::json_decode( $answers );
+        $answers = is_object( $answers ) ? (array) $answers : NULL;
+        $attributes = $this->get_argument( 'attributes', NULL );
+        if( is_string( $attributes ) ) $attributes = util::json_decode( $attributes );
+        $attributes = is_object( $attributes ) ? (array) $attributes : NULL;
+        $expression_manager = lib::create( 'business\expression_manager', $db_qnaire, $answers, $attributes );
+      }
 
       foreach( $list as $index => $record )
       {
@@ -33,14 +51,23 @@ class query extends \cenozo\service\query
 
         try
         {
-          // compile preconditions
+          // process preconditions
           if( array_key_exists( 'precondition', $record ) )
           {
             $processing = 'precondition';
-            $list[$index]['precondition'] = $expression_manager->compile(
-              $record['precondition'],
-              lib::create( 'database\question_option', $record['id'] )
-            );
+            if( $version3 )
+            {
+              // v3 evaluates preconditions (server-side evaluation)
+              $list[$index]['visible'] = (boolean) $expression_manager->evaluate( $record['precondition'] );
+            }
+            else
+            {
+              // v2 compiles preconditions (client-side evaluation)
+              $list[$index]['precondition'] = $expression_manager->compile(
+                $record['precondition'],
+                lib::create( 'database\question_option', $record['id'] )
+              );
+            }
           }
 
           // convert minimum answers that aren't in a date format
@@ -70,19 +97,27 @@ class query extends \cenozo\service\query
           if( array_key_exists( 'prompts', $record ) )
           {
             $processing = 'prompts';
-            $list[$index]['prompts'] = $db_response->compile_description( $record['prompts'] );
+            $list[$index]['prompts'] = (
+              $db_response ?
+              $db_response->compile_description( $record['prompts'] ) :
+              $db_qnaire->compile_description( $record['prompts'] )
+            );
           }
 
           if( array_key_exists( 'popups', $record ) )
           {
             $processing = 'popups';
-            $list[$index]['popups'] = $db_response->compile_description( $record['popups'] );
+            $list[$index]['popups'] = (
+              $db_response ?
+              $db_response->compile_description( $record['popups'] ) :
+              $db_qnaire->compile_description( $record['popups'] ) 
+            );
           }
         }
         catch( \cenozo\exception\runtime $e )
         {
           // when in debug mode display the compile error details
-          if( $db_respondent->get_qnaire()->debug )
+          if( $db_qnaire->debug )
           {
             $db_question_option = lib::create( 'database\question_option', $record['id'] );
             $db_question = $db_question_option->get_question();

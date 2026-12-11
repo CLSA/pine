@@ -46,6 +46,7 @@ class query extends \cenozo\service\query
   protected function get_record_list()
   {
     $respondent_class_name = lib::get_class_name( 'database\respondent' );
+    $version3 = lib::create( 'business\session' )->version3;
 
     $list = parent::get_record_list();
 
@@ -65,7 +66,20 @@ class query extends \cenozo\service\query
     else
     {
       $db_qnaire = $this->get_parent_record()->get_qnaire();
-      $expression_manager = lib::create( 'business\expression_manager', $db_qnaire );
+      if( $version3 )
+      {
+        $answers = $this->get_argument( 'answers', NULL );
+        if( is_string( $answers ) ) $answers = util::json_decode( $answers );
+        $answers = is_object( $answers ) ? (array) $answers : NULL;
+        $attributes = $this->get_argument( 'attributes', NULL );
+        if( is_string( $attributes ) ) $attributes = util::json_decode( $attributes );
+        $attributes = is_object( $attributes ) ? (array) $attributes : NULL;
+        $expression_manager = lib::create( 'business\expression_manager', $db_qnaire, $answers, $attributes );
+      }
+      else
+      {
+        $expression_manager = lib::create( 'business\expression_manager', $db_qnaire );
+      }
     }
 
     foreach( $list as $index => $record )
@@ -115,18 +129,27 @@ class query extends \cenozo\service\query
       $processing = '';
       try
       {
-        if( $respondent )
+        if( array_key_exists( 'precondition', $record ) )
         {
-          // compile preconditions
-          if( array_key_exists( 'precondition', $record ) )
+          $processing = 'precondition';
+          if( $version3 )
           {
-            $processing = 'precondition';
+            // v3 evaluates preconditions (server-side evaluation)
+            $list[$index]['visible'] = (boolean) $expression_manager->evaluate( $record['precondition'] );
+          }
+          else if( $respondent )
+          {
+            // v2 compiles preconditions (client-side evaluation)
             $list[$index]['precondition'] = $expression_manager->compile(
               $record['precondition'],
               lib::create( 'database\question', $record['id'] )
             );
           }
+        }
 
+        // v2 only compiles when there is a respondent
+        if( $respondent || $version3 )
+        {
           if( array_key_exists( 'type', $record ) && 'date' != $record['type'] )
           {
             if( array_key_exists( 'minimum', $record ) && !is_null( $record['minimum'] ) )
@@ -152,14 +175,21 @@ class query extends \cenozo\service\query
         if( array_key_exists( 'prompts', $record ) )
         {
           $processing = 'prompts';
-          $list[$index]['prompts'] = $db_qnaire->compile_description( $record['prompts'] );
-          if( $respondent ) $list[$index]['prompts'] = $db_response->compile_description( $list[$index]['prompts'] );
+          $list[$index]['prompts'] = (
+            $respondent ?
+            $db_response->compile_description( $list[$index]['prompts'] ) :
+            $db_qnaire->compile_description( $record['prompts'] )
+          );
         }
 
         if( array_key_exists( 'popups', $record ) )
         {
           $processing = 'popups';
-          if( $respondent ) $list[$index]['popups'] = $db_response->compile_description( $list[$index]['popups'] );
+          $list[$index]['popups'] = (
+            $respondent ?
+            $db_response->compile_description( $list[$index]['popups'] ) :
+            $db_qnaire->compile_description( $record['popups'] )
+          );
         }
       }
       catch( \cenozo\exception\runtime $e )
