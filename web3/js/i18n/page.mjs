@@ -1,4 +1,5 @@
 export const en = {
+  choose: "(choose)",
   hotkey: {
     title: "Hot-Key Hints",
     show: "Show Hot-Key Hints",
@@ -26,6 +27,7 @@ export const en = {
 };
 
 export const fr = {
+  choose: "(choisir)",
   hotkey: {
     title: "Raccourcis clavier",
     show: "Afficher les raccourcis clavier",

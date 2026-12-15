@@ -1,5 +1,6 @@
 export const en = {
   characters: "characters",
+  choose: "(choose)",
   dkna: "Don't Know / No Answer",
   max_recording_time_message: "The maximum time allowed for this recording has been reached.",
   max_recording_time_title: "Recording Stopped",
@@ -13,6 +14,7 @@ export const en = {
 
 export const fr = {
   characters: "caractères",
+  choose: "(choisir)",
   dkna: "Ne sais pas / pas de réponse",
   max_recording_time_message: "La durée maximale autorisée pour cet enregistrement a été atteinte.",
   max_recording_time_title: "Enregistrement arrêté",

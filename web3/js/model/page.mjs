@@ -15,7 +15,20 @@ import {
   CN_clone_base_qnaire_part,
   CN_view_base_qnaire_part
 } from "./base_qnaire_part.mjs";
-import { CN_question } from "../question/question.mjs"
+import { CN_question_audio } from "../question/audio.mjs"
+import { CN_question_boolean } from "../question/boolean.mjs"
+import { CN_question_comment } from "../question/comment.mjs"
+import { CN_question_date } from "../question/date.mjs"
+import { CN_question_device } from "../question/device.mjs"
+import { CN_question_equipment } from "../question/equipment.mjs"
+import { CN_question_list } from "../question/list.mjs"
+import { CN_question_lookup } from "../question/lookup.mjs"
+import { CN_question_number } from "../question/number.mjs"
+import { CN_question_number_with_unit } from "../question/number_with_unit.mjs"
+import { CN_question_signature } from "../question/signature.mjs"
+import { CN_question_string } from "../question/string.mjs"
+import { CN_question_text } from "../question/text.mjs"
+import { CN_question_time } from "../question/time.mjs"
 
 export class CN_model_page extends CN_model_base_qnaire_part {
   constructor() {
@@ -134,8 +147,8 @@ export class CN_render_page extends CN_base_action {
   /**
    * Extend parent method
    */
-  t(path, params = {}) {
-    return super.t(this.#lang, path, params);
+  t(path, params = {}, lang = null) {
+    return super.t(path, params, lang ? lang : this.#lang);
   }
 
   /**
@@ -228,7 +241,9 @@ export class CN_render_page extends CN_base_action {
       }, {})
     );
 
-    const [question_response, language_response] = await Promise.all([
+    const [language_response, question_response] = await Promise.all([
+      CN_api.get(`qnaire/${this.#record.qnaire_id}/language`, { select: { column: "code" } }),
+
       CN_api.get(`${url}/question`, {
         attributes: attributes,
         answers: answers,
@@ -244,10 +259,9 @@ export class CN_render_page extends CN_base_action {
         },
         modifier: { order: "question.rank" },
       }),
-
-      CN_api.get(`qnaire/${this.#record.qnaire_id}/language`, { select: { column: "code" } }),
     ]);
 
+    this.#language_list = language_response;
     question_response.forEach(q => {
       q.prompts = this.#parse_description_text(q.prompts);
       q.popups = this.#parse_description_text(q.popups);
@@ -256,6 +270,7 @@ export class CN_render_page extends CN_base_action {
       // create or update questions
       const found_index = this.#question_list.findIndex(temp_q => temp_q.name == q.name);
       if (-1 == found_index) {
+        if (q.unit_list) q.unit_list = this.#parse_unit_list(q.unit_list);
         this.#question_list.push(q);
       } else {
         this.#question_list[found_index] = {
@@ -264,7 +279,6 @@ export class CN_render_page extends CN_base_action {
         };
       }
     });
-    this.#language_list = language_response;
 
     // get all question options
     await Promise.all(
@@ -284,6 +298,7 @@ export class CN_render_page extends CN_base_action {
             if (!q.option_list) q.option_list = [];
             const found_index = q.option_list.findIndex(temp_o => temp_o.name == o.name);
             if (-1 == found_index) {
+              if (o.unit_list) o.unit_list = this.#parse_unit_list(o.unit_list);
               q.option_list.push(o);
             } else {
               q.option_list[found_index] = {
@@ -397,16 +412,28 @@ export class CN_render_page extends CN_base_action {
     this.#question_list.forEach((q, q_index) => {
       let element = this.#element_list[q_index];
       if (!element) {
-        const audio_matches = q.type.match(/^audio \((.*)\)$/);
-        element = CN_question.create_question(
-          audio_matches ? "audio" : q.type.replace(/ /g, "_"),
-          questions_div_el,
+        element = (
+          q.type.match(/^audio/) ? new CN_question_audio(questions_div_el) :
+          "boolean" == q.type ? new CN_question_boolean(questions_div_el) :
+          "comment" == q.type ? new CN_question_comment(questions_div_el) :
+          "date" == q.type ? new CN_question_date(questions_div_el) :
+          "device" == q.type ? new CN_question_device(questions_div_el) :
+          "equipment" == q.type ? new CN_question_equipment(questions_div_el) :
+          "list" == q.type ? new CN_question_list(questions_div_el) :
+          "lookup" == q.type ? new CN_question_lookup(questions_div_el) :
+          "number" == q.type ? new CN_question_number(questions_div_el) :
+          "number with unit" == q.type ? new CN_question_number_with_unit(questions_div_el) :
+          "signature" == q.type ? new CN_question_signature(questions_div_el) :
+          "string" == q.type ? new CN_question_string(questions_div_el) :
+          "text" == q.type ? new CN_question_text(questions_div_el) :
+          "time" == q.type ? new CN_question_time(questions_div_el) :
+          null
         );
-        element.set_lang(this.#lang);
+        if (null == element) throw new Error(`Tried to create invalid question type "${q.type}"`);
         element.set_question(q);
+        element.set_lang(this.#lang);
         element.add_event_listener("answerchanged", this.run.bind(this));
         questions_div_el.append(element.get_element());
-        if (audio_matches) element.set_audio_type(audio_matches[1]);
 
         q.hr_element = this.constructor.html('<hr class="my-4"></hr>');
         questions_div_el.append(q.hr_element);
@@ -586,7 +613,7 @@ export class CN_render_page extends CN_base_action {
    * ADD DOCS
    */
   #parse_description_text(text) {
-    var lang = null;
+    let lang = null;
     if (!CN_common.is_string(text)) text = "";
     return text.split("`").reduce((obj, part) => {
       // replace hidden and reverse-hidden codes
@@ -604,6 +631,58 @@ export class CN_render_page extends CN_base_action {
       }
       return obj;
     }, {});
+  }
+
+  /**
+   * ADD DOCS
+   */
+  #parse_unit_list(unit_list) {
+    if (null == unit_list) return null;
+
+    const get_name = (input, lang) => {
+      let name_obj = input;
+
+      // if a string is provided then convert it to an object
+      if (CN_common.is_string(name_obj)) {
+        name_obj = {};
+        name_obj[this.#lang] = input;
+      }
+
+      // get the name for the appropriate language, or the base language as a fall-back
+      return (
+        name_obj.hasOwnProperty(lang) ? name_obj[lang] :
+        name_obj.hasOwnProperty(this.#lang) ? name_obj[this.#lang] :
+        null
+      );
+    }
+
+    // convert the unit_list property to an array used by the select element
+    const data = JSON.parse(unit_list);
+
+    let enum_obj = {};
+    this.#language_list.forEach(language => {
+      enum_obj[language.code] = [];
+      if (CN_common.is_array(data)) {
+        data.forEach(item => {
+          if (CN_common.is_string(item)) {
+            // if only a string is provided then use it as the key and value for all languages
+            enum_obj[language.code].push({ key: item, value: item });
+          } else if (CN_common.is_object(item)) {
+            for (const key in item) {
+              const name = get_name(item[key], language.code);
+              if (null != name) enum_obj[language.code].push({ key: key, value: name });
+            }
+          }
+        });
+      } else if (CN_common.is_object(data)) {
+        for (const key in data) {
+          const name = get_name(data[key], language.code);
+          if (null != name) enum_obj[language.code].push({ key: key, value: name });
+        }
+      }
+    });
+
+    return enum_obj;
   }
 
   /**

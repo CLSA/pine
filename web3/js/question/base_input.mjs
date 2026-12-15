@@ -1,11 +1,11 @@
-const { CN_input } = await import(`${CENOZO_URL}/js/input/input.mjs`);
 import { CN_base_question } from "./base_question.mjs";
+import { CN_element_question } from "../element/question.mjs";
 
 /**
  * @event answerchanged: ran when the question's answer is changed
  */
 export class CN_question_base_input extends CN_base_question {
-  #form_input;
+  #question_element;
 
   constructor(parent_el, config = {}) {
     super(parent_el, config);
@@ -18,8 +18,16 @@ export class CN_question_base_input extends CN_base_question {
   /**
    * ADD DOCS
    */
-  get_form_input() {
-    return this.#form_input;
+  get_question_element() {
+    return this.#question_element;
+  }
+
+  /**
+   * Extend parent method
+   */
+  set_lang(lang) {
+    super.set_lang(lang);
+    if (this.#question_element) this.#question_element.set_lang(lang);
   }
 
   /**
@@ -27,14 +35,14 @@ export class CN_question_base_input extends CN_base_question {
    */
   set_answer(answer) {
     super.set_answer(answer);
-    if (this.is_dkna() || this.is_refuse()) this.#form_input.set_value(null);
+    if (this.is_dkna() || this.is_refuse()) this.#question_element.set_value(null);
   }
 
   /**
    * Extend parent method
    */
   set_disabled(disabled) {
-    if (this.#form_input) this.#form_input.set_disabled(disabled);
+    if (this.#question_element) this.#question_element.set_disabled(disabled);
   }
 
   /**
@@ -42,40 +50,31 @@ export class CN_question_base_input extends CN_base_question {
    */
   update_element() {
     super.update_element();
-
-    // TODO: implement question.incomplete
-  }
-
-  /**
-   * ADD DOCS
-   */
-  _get_input_type() {
-    return this.get_question().type;
-  }
-
-  /**
-   * ADD DOCS
-   */
-  _get_input_params() {
-    return {
-      id: `question-${this.get_question().id}`,
-      required: true,
-      on_change: async (form_input, valid) => {
-        if (valid) {
-          this.set_answer(form_input.get_value_for_record());
-          this.run_event_listeners("answerchanged");
-        }
-      },
-    };
+    if (this.#question_element) this.#question_element.update_element();
   }
 
   /**
    * Extend parent method
    */
   _create_question_element() {
-    const question_el = this.constructor.html("<div></div>");
-    this.#form_input = CN_input.create_input(this._get_input_type(), question_el, this._get_input_params());
-    question_el.append(this.#form_input.get_element());
-    return question_el;
+    const question = this.get_question();
+    const question_type = (
+      question.type.match(/^number/) ?
+      question.type.replace(/number/, question.number_is_float ? "float" : "integer") :
+      question.type
+    );
+
+    this.#question_element = new CN_element_question(question_type, null, {
+      on_change: async (form_input, valid) => {
+        if (valid) {
+          this.set_answer(form_input.get_value_for_record());
+          this.run_event_listeners("answerchanged");
+        }
+      },
+    });
+    this.#question_element.set_identifier(`question-${question.id}`);
+    this.#question_element.set_lang(this.get_lang());
+    if ("number with unit" == question.type) this.#question_element.set_unit_list(question.unit_list);
+    return this.#question_element.get_element();
   }
 }

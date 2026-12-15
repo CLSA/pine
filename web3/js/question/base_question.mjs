@@ -13,13 +13,12 @@ export class CN_base_question extends CN_base_element {
   #dkna_btn_el = null;
   #refuse_btn_el = null;
 
-  constructor(parent_el, config = {}) {
+  constructor(parent_el) {
     super(parent_el, {
       ...{
         variable_suffix: null,
         i18n_data: i18n_data,
       },
-      ...config
     });
 
     if ("CN_base_question" == this.constructor) {
@@ -30,8 +29,8 @@ export class CN_base_question extends CN_base_element {
   /**
    * Extend parent method
    */
-  t(path, params = {}) {
-    return super.t(this.#lang, path, params);
+  t(path, params = {}, lang = null) {
+    return super.t(path, params, lang ? lang : this.#lang);
   }
 
   // getters and setters
@@ -126,9 +125,9 @@ export class CN_base_question extends CN_base_element {
     el.append(this.constructor.html('<div name="label" class="d-flex"><div name="description"></div></div>'));
 
     // add the question's UI
-    const question_el = this.constructor.html('<div name="question"></div>');
-    question_el.append(this._create_question_element());
-    el.append(question_el);
+    const question_div_el = this.constructor.html('<div name="question"></div>');
+    question_div_el.append(this._create_question_element());
+    el.append(question_div_el);
 
     if ("comment" != this.#question.type) {
       const dkna_refuse_el = this.constructor.html('<div class="btn-group w-100 mt-1"></div>');
