@@ -198,8 +198,12 @@ class query extends \cenozo\service\query
                 if( in_array( $question['type'], ['audio (ogg)', 'audio (wav)', 'signature'] ) )
                 {
                   // audio and signature files are stored on disk, not in the database
-                  $db_answer = lib::create( 'database\answer', $question['answer_id'] );
-                  $question_data['file'] = 'null' == $db_answer->value ? NULL : $db_answer->get_data_src();
+                  $question_data['file'] = NULL;
+                  if( $question['answer_id'] )
+                  {
+                    $db_answer = lib::create( 'database\answer', $question['answer_id'] );
+                    $question_data['file'] = 'null' == $db_answer->value ? NULL : $db_answer->get_data_src();
+                  }
                 }
                 else if( 'list' == $question['type'] )
                 {
