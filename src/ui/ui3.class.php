@@ -23,6 +23,14 @@ class ui3 extends \cenozo\ui\ui3
     // add the Permissions-Policy header so that microphones can be used by Chrome
     header( 'Permissions-Policy: microphone=(self)' );
 
+    // add the signature pad dependency
+    $this->script_list[] = [
+      'id' => NULL,
+      'path' => ROOT_URL.'/lib',
+      'file' => 'signature_pad/dist/signature_pad.umd.min.js',
+      'build' => APP_BUILD,
+    ];
+
     // If we're loading the qnaire run then show a special interface if we're logged in as the qnaire user
     try
     {

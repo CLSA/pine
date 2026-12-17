@@ -93,6 +93,7 @@ export class CN_base_question extends CN_base_element {
         selected ? "bi-square" : "bi-x-square",
         selected ? "bi-x-square" : "bi-square"
       );
+      this.#dkna_btn_el.querySelector("div[name=description]").innerHTML = this.t("dkna");
     }
     if (this.#refuse_btn_el) {
       const selected = this.is_refuse();
@@ -100,6 +101,7 @@ export class CN_base_question extends CN_base_element {
         selected ? "bi-square" : "bi-x-square",
         selected ? "bi-x-square" : "bi-square"
       );
+      this.#refuse_btn_el.querySelector("div[name=description]").innerHTML = this.t("refuse");
     }
 
     this.set_disabled(!this.#question.change_allowed);
@@ -205,7 +207,7 @@ export class CN_base_question extends CN_base_element {
       if (!popup) popup = "";
       if (["string", "text"].includes(question_or_option.type || question_or_option.extra)) {
         if (null != question_or_option.maximum) {
-          popup += ` [maximum ${question_or_option.maximum} ${this.t("characters")}]`;
+          popup += ` [${this.t("maximum")} ${question_or_option.maximum} ${this.t("characters")}]`;
         }
       } else {
         let minmax = [];
