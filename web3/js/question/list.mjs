@@ -7,11 +7,11 @@ import { CN_element_question } from "../element/question.mjs";
 function id(value) { return CN_common.is_object(value) ? value.id : value; }
 
 /**
- * @event answerchanged: ran when the question's answer is changed
+ * @event answerchanged(answer): ran when the question's answer is changed
  */
 export class CN_question_list extends CN_base_question {
   #element_list = [];
-  #extra_element_list = [];
+  #extra_elements_list = [];
 
   /**
    * Extend parent method
@@ -37,14 +37,21 @@ export class CN_question_list extends CN_base_question {
   }
 
   /**
+   * Extend parent method
+   */
+  set_lang(lang) {
+    super.set_lang(lang);
+    this.#extra_elements_list.forEach(element_list => element_list.forEach(element => element.set_lang(lang)));
+  }
+
+  /**
    * Extends parent method
    */
   update_element() {
     super.update_element();
-    const q = this.get_question();
-    const a = this.get_answer();
 
-    q.option_list.forEach((o, o_index) => {
+    this.get_question().option_list.forEach((o, o_index) => {
+      const option_a = this.get_answer();
       const element = this.#element_list[o_index];
       this._update_description(o, element);
 
@@ -53,7 +60,7 @@ export class CN_question_list extends CN_base_question {
       if (o.multiple_answers) {
         description_el.prepend(this.constructor.html('<i name="box" class="bi bi-plus-square me-1"></i>'));
       } else {
-        o.selected = CN_common.is_array(a) && a.find(x => o.id == id(x));
+        o.selected = this.#is_option_selected(o.id);
         description_el.prepend(
           this.constructor.html(`<i name="box" class="bi bi-${o.selected ? "x-square" : "square"} me-1"></i>`)
         );
@@ -61,15 +68,55 @@ export class CN_question_list extends CN_base_question {
 
       // update the option's extra details
       if (o.extra) {
+        // add error bages if the type has units but the unit list isn't defined
+        if ("number with unit" == o.extra && 0 == o.unit_list[Object.keys(o.unit_list)[0]].length) {
+          description_el.append(this.constructor.html(
+            '<div class="badge text-bg-danger ms-1">CONFIGURATION ERROR: unit list not defined</div>'
+          ));
+        }
+
         if (o.multiple_answers) {
-          // TODO: multiple extra answers, so create each one
-        } else {
-          // only one extra answer, set the enable state based on whether the option is selected
-          const extra_element = this.#extra_element_list[o_index];
-          if (extra_element) {
-            if (!o.selected) // extra_element.set_value(null); TODONEXT: re-implement
-            extra_element.set_disabled(!o.selected);
+          element.querySelectorAll("div[name=extra]").forEach(extra_div_el => extra_div_el.remove());
+          this.#extra_elements_list[o_index].forEach(extra_element => extra_element.get_element().remove());
+          this.#extra_elements_list[o_index] = [];
+
+          const extra_list = this.#get_option_value(o.id);
+          if (extra_list) {
+            // create any missing extra elements
+            for (let i = 0; i < extra_list.length; i++) {
+              const extra_div_el = this.constructor.html('<div name="extra" class="d-flex"></div>');
+              const extra_element = this.#create_extra_element(extra_div_el, o, i);
+              extra_element.set_value(extra_list[i]);
+              this.#extra_elements_list[o_index].push(extra_element);
+              const extra_btn_el = this.constructor.html(
+                '<button type="button" class="btn btn-danger"><i class="bi bi-x-circle-fill"></i></button>'
+              );
+              extra_btn_el.addEventListener("click", () => {
+                // remove this value from the option's value array
+                const a = this.get_answer();
+                const found_index = a.findIndex(x => o.id == id(x));
+                a[found_index].value.splice(i, 1);
+                if (0 == a[found_index].value.length) a.splice(found_index, 1);
+
+                this.set_answer(0 < a.length ? a : null);
+                this.update_element();
+                this.run_event_listeners("answerchanged", this.get_answer());
+              });
+              extra_div_el.append(extra_btn_el);
+              element.append(extra_div_el);
+            }
           }
+        } else {
+          // create the extra element
+          if (0 == this.#extra_elements_list[o_index].length) {
+            this.#extra_elements_list[o_index].push(this.#create_extra_element(element, o));
+          }
+
+          // set the enable state based on whether the option is selected
+          const extra_element = this.#extra_elements_list[o_index][0];
+          if (!o.selected) extra_element.set_value(null);
+          extra_element.set_disabled(!o.selected);
+          extra_element.update_element();
         }
       }
 
@@ -88,7 +135,11 @@ export class CN_question_list extends CN_base_question {
       '<div class="w-100" role="group" aria-label="question options">'
     );
     q.option_list.forEach((o, o_index) => {
+      // create an empty array to hold all extra elements
+      this.#extra_elements_list[o_index] = [];
+
       const element = this.constructor.html('<div></div>');
+      this.#element_list[o_index] = element;
       if (o.extra && !o.multiple_answers) element.classList.add("d-sm-flex");
 
       const btn_el = this.constructor.html(
@@ -135,7 +186,7 @@ export class CN_question_list extends CN_base_question {
           if (!o.multiple_answers) {
             this.#element_list.forEach((element, element_index) => {
               const o = q.option_list[element_index];
-              const selected = a.find(v => id(v) == o.id);
+              const selected = this.#is_option_selected();
               element.querySelector("i[name=box]").classList.replace(
                 selected ? "bi-square" : "bi-x-square",
                 selected ? "bi-x-square" : "bi-square"
@@ -155,7 +206,8 @@ export class CN_question_list extends CN_base_question {
         }
 
         this.set_answer(a);
-        this.run_event_listeners("answerchanged");
+        this.update_element();
+        this.run_event_listeners("answerchanged", this.get_answer());
       });
       btn_el.append(this.constructor.html(
         '<div name="label" class="d-flex"><div name="description"></div></div>'
@@ -169,68 +221,63 @@ export class CN_question_list extends CN_base_question {
         element.append(btn_el);
       }
 
-      // add the extra input(s)
-      if (o.extra && !o.multiple_answers) {
-        const extra_element = new CN_element_question(
-          o.extra.match(/^number/) ?  o.extra.replace(/number/, o.number_is_float ? "float" : "integer") : o.extra,
-          element,
-          {
-            class: "flex-fill",
-            on_change: async () => {
-              if (valid) {
-                // TODO: make work for multiple answers
-                let a = this.get_answer();
-                const temp_index = a.findIndex(x => o.id == id(x));
-                if ("number with unit" == o.extra) {
-                  a[temp_index].value.value = form_input.get_value_for_record();
-                } else {
-                  a[temp_index].value = form_input.get_value_for_record();
-                }
-                this.set_answer(a);
-                this.run_event_listeners("answerchanged");
-              }
-            },
-          },
-        );
-        extra_element.set_lang(this.get_lang());
-        extra_element.set_identifier(`option-${o.id}`);
-        extra_element.add_event_listener("answerchanged", this.run_event_listeners.bind(this, "answerchanged"));
-        element.append(extra_element.get_element());
-        this.#extra_element_list[o_index] = extra_element;
-        /*
-            on_change: async (form_input, valid) => {
-              if (valid) {
-                // TODO: make work for multiple answers
-                let a = this.get_answer();
-                const temp_index = a.findIndex(x => o.id == id(x));
-                if ("number with unit" == o.extra) {
-                  a[temp_index].value.value = form_input.get_value_for_record();
-                } else {
-                  a[temp_index].value = form_input.get_value_for_record();
-                }
-                this.set_answer(a);
-                this.run_event_listeners("answerchanged");
-              }
-            },
-
-              on_change: async (form_input, valid) => {
-                if (valid) {
-                  // TODO: make work for multiple answers
-                  let a = this.get_answer();
-                  const temp_index = a.findIndex(x => o.id == id(x));
-                  a[temp_index].value.unit = form_input.get_value_for_record();
-                  this.set_answer(a);
-                  this.run_event_listeners("answerchanged");
-                }
-              }
-        */
-      }
-
       question_el.append(element);
-
-      this.#element_list[o_index] = element;
     });
 
     return question_el;
+  }
+
+  /**
+   * ADD DOCS
+   */
+  #is_option_selected(option_id) {
+    const a = this.get_answer();
+    return CN_common.is_array(a) && undefined != a.find(v => id(v) == option_id);
+  }
+
+  /**
+   * ADD DOCS
+   */
+  #get_option_value(option_id) {
+    const a = this.get_answer();
+    let value = undefined;
+    if (CN_common.is_array(a)) {
+      const option_a = a.find(x => option_id == id(x));
+      if (option_a && CN_common.is_object(option_a)) value = option_a.value;
+    }
+    return value;
+  }
+
+  /**
+   * ADD DOCS
+   */
+  #create_extra_element(parent_el, option, v_index = null) {
+    // convert "number" and "number with unit" types to integer or float
+    const type = (
+      option.extra.match(/^number/) ?
+      option.extra.replace(/number/, option.number_is_float ? "float" : "integer") :
+      option.extra
+    );
+    const extra_element = new CN_element_question(type, parent_el, { class: "flex-fill" });
+
+    extra_element.add_event_listener("answerchanged", async (answer) => {
+      const a = this.get_answer();
+      const o_index = a.findIndex(x => option.id == id(x));
+      if (null == v_index) {
+        a[o_index].value = answer;
+      } else {
+        a[o_index].value[v_index] = answer;
+      }
+
+      this.set_answer(a);
+      this.run_event_listeners("answerchanged", this.get_answer());
+    });
+
+    extra_element.set_identifier(`o${option.id}${null == v_index ? "" : `-${v_index}`}`);
+    extra_element.set_lang(this.get_lang());
+    if ("number with unit" == option.extra) extra_element.set_unit_list(option.unit_list);
+    parent_el.append(extra_element.get_element());
+
+    return extra_element;
   }
 }

@@ -4,6 +4,7 @@ const { CN_input } = await import(`${CENOZO_URL}/js/input/input.mjs`);
 const { CN_model_equipment } = await import(`${CENOZO_URL}/js/model/equipment.mjs`);
 const { CN_session } = await import(`${CENOZO_URL}/js/session.mjs`);
 import * as i18n_data from "../i18n/question.mjs";
+import { CN_model_lookup } from "../model/lookup.mjs";
 
 /**
  * @event answerchanged: ran when the question's answer is changed
@@ -12,9 +13,12 @@ export class CN_element_question extends CN_base_element {
   #type;
   #identifier = null;
   #lang = null;
-  #unit_list = null;
   #form_input;
   #unit_form_input;
+
+  #equipment_type_id = null;
+  #lookup_id = null;
+  #unit_list = null;
 
   constructor(type, parent_el, config = {}) {
     const valid_types = [
@@ -46,6 +50,10 @@ export class CN_element_question extends CN_base_element {
   // getters and setters
   get_identifier() { return this.#identifier; }
   set_identifier(identifier) { this.#identifier = identifier; }
+  get_equipment_type_id(equipment_type_id) { return this.#equipment_type_id; }
+  set_equipment_type_id(equipment_type_id) { this.#equipment_type_id = equipment_type_id; }
+  get_lookup_id(lookup_id) { return this.#lookup_id; }
+  set_lookup_id(lookup_id) { this.#lookup_id = lookup_id; }
   get_unit_list(unit_list) { return this.#unit_list; }
   set_unit_list(unit_list) { this.#unit_list = unit_list; }
   get_lang(lang) { return this.#lang; }
@@ -65,6 +73,17 @@ export class CN_element_question extends CN_base_element {
     }
 
     if (this.#unit_form_input) this.#unit_form_input.set_config("placeholder", this.t("choose"));
+  }
+
+  /**
+   * ADD DOCS
+   */
+  get_value() {
+    return (
+      this.#type.match(/ with unit$/) ?
+      { value: this.#form_input.get_value_for_record(), unit: this.#unit_form_input.get_value_for_record() } :
+      this.#form_input.get_value_for_record()
+    );
   }
 
   /**
@@ -130,8 +149,9 @@ export class CN_element_question extends CN_base_element {
     const input_params = {
       id: this.#identifier,
       error_timeout: 2000,
+      placeholder: "",
       on_change: async (form_input, valid) => {
-        if (valid) this.run_event_listeners("answerchanged");
+        if (valid) this.run_event_listeners("answerchanged", this.get_value());
       },
     };
 
@@ -139,15 +159,20 @@ export class CN_element_question extends CN_base_element {
       input_params.typeahead = CN_model_equipment.get_typeahead({
         modifier: {
           where: [
+            { column: "equipment.equipment_type_id", operator: "=", value: this.#equipment_type_id },
             { column: "equipment.active", operator: "=", value: true },
             { column: "equipment.site_id", operator: "=", value: CN_session.get("site", "id") },
           ],
         },
       });
     } else if ("lookup" == this.#type) {
-      input_params.typeahead = {
-        list: [], // TODO: implement
-      }
+      input_params.typeahead = CN_model_lookup.get_typeahead({
+        modifier: {
+          where: [
+            { column: "lookup_item.lookup_id", operator: "=", value: this.#lookup_id },
+          ],
+        },
+      });
     }
 
     this.#form_input = CN_input.create_input(input_type.replace(/ with unit/, ""), el, input_params);
@@ -155,7 +180,7 @@ export class CN_element_question extends CN_base_element {
     el.append(this.#form_input.get_element());
     this.#form_input.get_control_element().style.height = "40px";
 
-    if (this.#type.match(/ with unit$/) && this.#unit_list) {
+    if (this.#type.match(/ with unit$/)) {
       el.classList.add("d-flex");
       this.#form_input.get_element().classList.add("w-50");
       this.#unit_form_input = CN_input.create_input("enum", el, {
@@ -165,10 +190,10 @@ export class CN_element_question extends CN_base_element {
         get_default: () => "",
         placeholder: this.t("choose"),
         on_change: async (form_input, valid) => {
-          if (valid) this.run_event_listeners("answerchanged");
+          if (valid) this.run_event_listeners("answerchanged", this.get_value());
         },
         enum: {
-          get_enums: () => this.#unit_list[this.#lang],
+          get_enums: () => CN_common.is_object(this.#unit_list) ? this.#unit_list[this.#lang] : [],
         },
       });
       el.append(this.#unit_form_input.get_element());

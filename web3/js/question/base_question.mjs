@@ -4,7 +4,7 @@ import * as i18n_data from "../i18n/question.mjs";
 import { CN_update_description } from "../model/page.mjs";
 
 /**
- * @event answerchanged: ran when the question's answer is changed
+ * @event answerchanged(answer): ran when the question's answer is changed
  */
 export class CN_base_question extends CN_base_element {
   #lang = null;
@@ -88,14 +88,14 @@ export class CN_base_question extends CN_base_element {
     // add the dkna/refuse checkboxes
     const a = this.get_answer();
     if (this.#dkna_btn_el) {
-      const selected = CN_common.is_object(a) && a.dkna;
+      const selected = this.is_dkna();
       this.#dkna_btn_el.querySelector("i[name=box]").classList.replace(
         selected ? "bi-square" : "bi-x-square",
         selected ? "bi-x-square" : "bi-square"
       );
     }
     if (this.#refuse_btn_el) {
-      const selected = CN_common.is_object(a) && a.refuse;
+      const selected = this.is_refuse();
       this.#refuse_btn_el.querySelector("i[name=box]").classList.replace(
         selected ? "bi-square" : "bi-x-square",
         selected ? "bi-x-square" : "bi-square"
@@ -151,7 +151,8 @@ export class CN_base_question extends CN_base_element {
           }
 
           this.set_answer(a);
-          this.run_event_listeners("answerchanged");
+          this.update_element();
+          this.run_event_listeners("answerchanged", this.#answer);
         });
         dkna_refuse_el.append(this.#dkna_btn_el);
       }
@@ -175,7 +176,8 @@ export class CN_base_question extends CN_base_element {
           }
 
           this.set_answer(a);
-          this.run_event_listeners("answerchanged");
+          this.update_element();
+          this.run_event_listeners("answerchanged", this.#answer);
         });
         dkna_refuse_el.append(this.#refuse_btn_el);
       }

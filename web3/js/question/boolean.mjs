@@ -80,7 +80,8 @@ export class CN_question_boolean extends CN_base_question {
       }
 
       this.set_answer(a);
-      this.run_event_listeners("answerchanged");
+      this.update_element();
+      this.run_event_listeners("answerchanged", this.get_answer());
     });
 
     this.#false_btn_el = question_el.querySelector("button[name=false]");
@@ -95,7 +96,8 @@ export class CN_question_boolean extends CN_base_question {
         i_el.classList.replace("bi-x-square", "bi-square");
       }
       this.set_answer(a);
-      this.run_event_listeners("answerchanged");
+      this.update_element();
+      this.run_event_listeners("answerchanged", this.get_answer());
     });
 
     return question_el;

@@ -1,5 +1,6 @@
 const { CN_action_upload } = await import(`${CENOZO_URL}/js/action/upload.mjs`);
 const { CN_action_view } = await import(`${CENOZO_URL}/js/action/view.mjs`);
+const { CN_api } = await import(`${CENOZO_URL}/js/api.mjs`);
 const { CN_base_model } = await import(`${CENOZO_URL}/js/model/base_model.mjs`);
 const { CN_common } = await import(`${CENOZO_URL}/js/common.mjs`);
 const { CN_session } = await import(`${CENOZO_URL}/js/session.mjs`);
@@ -24,6 +25,43 @@ export class CN_model_lookup extends CN_base_model {
         description: { title: "Description", type: "text" },
       },
     });
+  }
+
+  /**
+   * Returns a typeahead object for models that have a typeahead property referencing this model
+   * @return object
+   * @static
+   */
+  static get_typeahead(params = {}) {
+    return {
+      get_list: async (value) => {
+        const api_params = CN_common.merge_objects({
+          select: {
+            column: [{
+              table: "lookup_item",
+              column: "id",
+              alias: "key",
+            }, {
+              table: "lookup_item",
+              column: 'CONCAT( lookup_item.identifier, ": ", lookup_item.description )',
+              alias: "value",
+              table_prefix: false,
+            }],
+          },
+          modifier: {
+            where: [
+              { bracket: true, open: true },
+              { column: "lookup_item.identifier", operator: "like", value: `%${value}%` },
+              { column: "lookup_item.description", operator: "like", value: `%${value}%`, or: true },
+              { bracket: true, open: false },
+            ],
+            order: 'CONCAT( lookup_item.identifier, ": ", lookup_item.description )',
+            limit: 20,
+          },
+        }, params);
+        return await CN_api.get("lookup_item", api_params);
+      },
+    };
   }
 }
 

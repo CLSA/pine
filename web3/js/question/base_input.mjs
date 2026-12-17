@@ -2,7 +2,7 @@ import { CN_base_question } from "./base_question.mjs";
 import { CN_element_question } from "../element/question.mjs";
 
 /**
- * @event answerchanged: ran when the question's answer is changed
+ * @event answerchanged(answer): ran when the question's answer is changed
  */
 export class CN_question_base_input extends CN_base_question {
   #question_element;
@@ -57,24 +57,30 @@ export class CN_question_base_input extends CN_base_question {
    * Extend parent method
    */
   _create_question_element() {
-    const question = this.get_question();
+    const q = this.get_question();
     const question_type = (
-      question.type.match(/^number/) ?
-      question.type.replace(/number/, question.number_is_float ? "float" : "integer") :
-      question.type
+      q.type.match(/^number/) ?
+      q.type.replace(/number/, q.number_is_float ? "float" : "integer") :
+      q.type
     );
 
-    this.#question_element = new CN_element_question(question_type, null, {
-      on_change: async (form_input, valid) => {
-        if (valid) {
-          this.set_answer(form_input.get_value_for_record());
-          this.run_event_listeners("answerchanged");
-        }
-      },
+    this.#question_element = new CN_element_question(question_type, null);
+    this.#question_element.add_event_listener("answerchanged", async (a) => {
+      this.set_answer(a);
+      this.run_event_listeners("answerchanged", this.get_answer());
     });
-    this.#question_element.set_identifier(`question-${question.id}`);
+    this.#question_element.set_identifier(`q${q.id}`);
     this.#question_element.set_lang(this.get_lang());
-    if ("number with unit" == question.type) this.#question_element.set_unit_list(question.unit_list);
+
+    // add additional question details based on the question type
+    if ("lookup" == q.type) {
+      this.#question_element.set_lookup_id(q.lookup_id);
+    } else if ("equipment" == q.type) {
+      this.#question_element.set_equipment_type_id(q.equipment_type_id);
+    } else if ("number with unit" == q.type) {
+      this.#question_element.set_unit_list(q.unit_list);
+    }
+
     return this.#question_element.get_element();
   }
 }
