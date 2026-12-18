@@ -72,7 +72,7 @@ class ui3 extends \cenozo\ui\ui3
 
           // build the interface
           ob_start();
-          include( dirname( __FILE__ ).'/qnaire_interface.php' );
+          include( dirname( __FILE__ ).'/qnaire_interface3.php' );
           return ob_get_clean();
         }
       }
@@ -212,7 +212,7 @@ class ui3 extends \cenozo\ui\ui3
     {
       $module->add_child( 'response' );
       $module->add_child( 'respondent_mail' );
-      $module->add_action( 'run', '/{token}?{show_hidden}&{site}&{username}&{alternate_id}' );
+      $module->add_action( 'run', '/{identifier}?{show_hidden}&{site}&{username}&{alternate_id}' );
 
       if( !is_null( $qnaire_module ) && $qnaire_module->has_action('edit') )
         $module->add_action( 'reassign' );

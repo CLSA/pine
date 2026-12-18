@@ -2,6 +2,11 @@ const { CN_base_app_session } = await import(`${CENOZO_URL}/js/base_app_session.
 const { CN_session } = await import(`${CENOZO_URL}/js/session.mjs`);
 
 class app_session extends CN_base_app_session {
+  constructor() {
+    // hide the menu for user "pine"
+    super("pine" != CN_session.get("user", "name"));
+  }
+
   /**
    * Extend parent method
    */

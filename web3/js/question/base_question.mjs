@@ -1,7 +1,7 @@
 const { CN_base_element } = await import(`${CENOZO_URL}/js/element/base_element.mjs`);
 const { CN_common } = await import(`${CENOZO_URL}/js/common.mjs`);
 import * as i18n_data from "../i18n/question.mjs";
-import { CN_update_description } from "../model/page.mjs";
+import { CN_render_page } from "../model/page.mjs";
 
 /**
  * @event answerchanged(answer): ran when the question's answer is changed
@@ -217,7 +217,7 @@ export class CN_base_question extends CN_base_element {
       }
     }
 
-    question_or_option.tooltip = CN_update_description(
+    question_or_option.tooltip = CN_render_page.update_description(
       question_or_option.prompts[this.#lang],
       popup,
       el,

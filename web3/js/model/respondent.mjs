@@ -1,6 +1,9 @@
+import * as i18n_data from "../i18n/respondent.mjs";
+import { CN_render_page } from "../model/page.mjs";
 const { CN_action_list } = await import(`${CENOZO_URL}/js/action/list.mjs`);
 const { CN_action_view } = await import(`${CENOZO_URL}/js/action/view.mjs`);
 const { CN_api } = await import(`${CENOZO_URL}/js/api.mjs`);
+const { CN_base_action } = await import(`${CENOZO_URL}/js/action/base_action.mjs`);
 const { CN_base_model } = await import(`${CENOZO_URL}/js/model/base_model.mjs`);
 const { CN_common } = await import(`${CENOZO_URL}/js/common.mjs`);
 const { CN_modal_confirm } = await import(`${CENOZO_URL}/js/modal/confirm.mjs`);
@@ -589,5 +592,185 @@ export class CN_view_respondent extends CN_action_view {
     });
 
     return footer_el;
+  }
+}
+
+export class CN_run_respondent extends CN_base_action {
+  #show_hidden = false; // TODO: look for show_hidden url query
+  #record;
+  #lang = null;
+  #language_list = [];
+  #language_btn_el;
+
+  constructor(parent_el, model) {
+    super("run", parent_el, model, i18n_data);
+  }
+
+  /**
+   * Extend parent method
+   */
+  t(path, params = {}, lang = null) {
+    return super.t(path, params, lang ? lang : this.#lang);
+  }
+
+  /**
+   * Extend parent method
+   */
+  async get_text(type) {
+    if ("crumb" == type) {
+      return `TODO`;
+    }
+
+    if ("header" == type) {
+      return "TODO";
+      /*
+      TODO: figure out the header for each of the following situations
+      return this.t(
+        this.#record.closed ? "closed" :
+        null == this.#record.page_id ? (
+          this.#record.stages ?
+          (this.#record.checked_in ? "check_in" : "stage_selection") :
+          (this.#record.submitted ? "submitted" : "introduction")
+        ) : "TODO"
+      );
+      */
+    }
+
+    return await super.get_text(type);
+  }
+
+  /**
+   * Extend parent method
+   */
+  async on_load() {
+    const url = this.get_model().get_view_url(null, "api").replace(/respondent\//, "respondent/token=");
+
+    this.#record = await CN_api.get(url, {
+      select: {
+        column: [
+          "token",
+          "participant_id",
+          "qnaire_id",
+          "start_datetime",
+          "end_datetime",
+          "closed_list",
+          "conclusion_list",
+          "introduction_list",
+          "problem_confirm_list",
+          "problem_prompt_list",
+          { table: "participant", column: "first_name" },
+          { table: "participant", column: "last_name" },
+          { table: "qnaire", column: "debug" },
+          { table: "qnaire", column: "problem_report" },
+          { table: "qnaire", column: "show_progress" },
+          { table: "qnaire", column: "stages" },
+          { table: "qnaire", column: "closed" },
+          { table: "qnaire", column: "name", alias: "qnaire_name" },
+          { table: "qnaire", column: "token_regex" },
+          { table: "qnaire", column: "token_check" },
+          { table: "response", column: "id", alias: "response_id" },
+          { table: "response", column: "checked_in" },
+          { table: "response", column: "page_id" },
+          { table: "response", column: "stage_selection" },
+          { table: "response", column: "submitted" },
+          { table: "response", column: "comments" },
+          { table: "response_stage", column: "id", alias: "response_stage_id" },
+          { table: "response_stage", column: "stage_id" },
+          { table: "language", column: "code", alias: "base_language_code" },
+        ]
+      },
+    });
+
+    this.#record.closed_list = CN_render_page.parse_description(
+      this.#record.closed_list,
+      this.#show_hidden,
+    );
+
+    this.#record.conclusion_list = CN_render_page.parse_description(
+      this.#record.conclusion_list,
+      this.#show_hidden,
+    );
+
+    this.#record.introduction_list = CN_render_page.parse_description(
+      this.#record.introduction_list,
+      this.#show_hidden,
+    );
+
+    this.#record.problem_confirm_list = CN_render_page.parse_description(
+      this.#record.problem_confirm_list,
+      this.#show_hidden,
+    );
+
+    this.#record.problem_prompt_list = CN_render_page.parse_description(
+      this.#record.problem_prompt_list,
+      this.#show_hidden,
+    );
+
+    if (null == this.#lang) this.#lang = this.#record.base_language_code;
+
+    const language_response = await CN_api.get(`qnaire/${this.#record.qnaire_id}/language`, {
+      select: { column: "code" }
+    });
+    this.#language_list = language_response;
+  }
+
+  /**
+   * Extend parent method
+   */
+  update_element() {
+    super.update_element();
+
+    if (this.#record) {
+      const body_el = this.get_body_element();
+      body_el.innerHTML = "";
+      if (this.#record.closed) {
+        // qnaire is closed
+        body_el.append(this.constructor.html(
+          `<div name="closed">${this.#record.closed_list[this.#lang]}</div>`
+        ));
+      } else if (null == this.#record.page_id) {
+        if (!this.#record.stages) {
+          if (this.#record.submitted) {
+            // conclusion (no stages)
+            body_el.append(this.constructor.html(
+              `<div name="closed">${this.#record.conclusion_list[this.#lang]}</div>`
+            ));
+          } else {
+            // introduction (no stages)
+            body_el.append(this.constructor.html(
+              `<div name="closed">${this.#record.introduction_list[this.#lang]}</div>`
+            ));
+          }
+        } else if (!this.#record.checked_in) {
+          // check in (stages)
+        } else {
+          // stage selection (stages)
+        }
+      } else {
+        // page display
+      }
+    }
+  }
+
+  /**
+   * Extend parent method
+   */
+  _create_header_element() {
+    const header_el = super._create_header_element();
+    return header_el;
+  }
+
+  /**
+   * Extend parent method
+   */
+  _create_body_element() {
+    return this.constructor.html("<div></div>");
+  }
+
+  /**
+   * Extend parent method
+   */
+  _create_footer_element() {
+    return this.constructor.html("<div></div>");
   }
 }

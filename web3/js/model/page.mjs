@@ -123,7 +123,7 @@ export class CN_view_page extends CN_view_base_qnaire_part {
 
 export class CN_render_page extends CN_base_action {
   #qnaire_navigator;
-  #show_hidden = true; // TODO: look for show_hidden url query when rendering a response
+  #show_hidden = true;
   #record;
   #lang = null;
   #hotkey = false;
@@ -218,11 +218,23 @@ export class CN_render_page extends CN_base_action {
       ] }
     });
 
-    this.#record.module_prompts = this.#parse_description_text(this.#record.module_prompts);
-    this.#record.module_popups = this.#parse_description_text(this.#record.module_popups);
-    this.#record.page_prompts = this.#parse_description_text(this.#record.prompts);
+    this.#record.module_prompts = this.constructor.parse_description(
+      this.#record.module_prompts,
+      this.#show_hidden,
+    );
+    this.#record.module_popups = this.constructor.parse_description(
+      this.#record.module_popups,
+      this.#show_hidden,
+    );
+    this.#record.page_prompts = this.constructor.parse_description(
+      this.#record.prompts,
+      this.#show_hidden,
+    );
+    this.#record.page_popups = this.constructor.parse_description(
+      this.#record.popups,
+      this.#show_hidden,
+    );
     delete this.#record.prompts;
-    this.#record.page_popups = this.#parse_description_text(this.#record.popups);
     delete this.#record.popups;
 
     if (!this.#lang) this.#lang = this.#record.base_language_code;
@@ -263,8 +275,8 @@ export class CN_render_page extends CN_base_action {
 
     this.#language_list = language_response;
     question_response.forEach(q => {
-      q.prompts = this.#parse_description_text(q.prompts);
-      q.popups = this.#parse_description_text(q.popups);
+      q.prompts = this.constructor.parse_description(q.prompts, this.#show_hidden);
+      q.popups = this.constructor.parse_description(q.popups, this.#show_hidden);
       this.#collect_attributes(q);
 
       // create or update questions
@@ -290,8 +302,8 @@ export class CN_render_page extends CN_base_action {
             select: { column: ["*", "prompts", "popups"] },
             modifier: { order: "question_option.rank" },
           })).map(o => {
-            o.prompts = this.#parse_description_text(o.prompts);
-            o.popups = this.#parse_description_text(o.popups);
+            o.prompts = this.constructor.parse_description(o.prompts, this.#show_hidden);
+            o.popups = this.constructor.parse_description(o.popups, this.#show_hidden);
             this.#collect_attributes(o);
 
             // create or update options
@@ -391,14 +403,14 @@ export class CN_render_page extends CN_base_action {
     const body_el = this.get_body_element();
 
     if (this.#record) {
-      this.#module_tooltip = CN_update_description(
+      this.#module_tooltip = this.constructor.update_description(
         this.#record.module_prompts[this.#lang],
         this.#record.module_popups[this.#lang],
         body_el.querySelector("div[name=module]"),
         this.#module_tooltip
       );
 
-      this.#page_tooltip = CN_update_description(
+      this.#page_tooltip = this.constructor.update_description(
         this.#record.page_prompts[this.#lang],
         this.#record.page_popups[this.#lang],
         body_el.querySelector("div[name=page]"),
@@ -612,30 +624,6 @@ export class CN_render_page extends CN_base_action {
   /**
    * ADD DOCS
    */
-  #parse_description_text(text) {
-    let lang = null;
-    if (!CN_common.is_string(text)) text = "";
-    return text.split("`").reduce((obj, part) => {
-      // replace hidden and reverse-hidden codes
-      part = (
-        this.#show_hidden ?
-        part.replace(/{{!.*!}}/sg, "").replace(/{{/sg, "").replace(/}}/sg, "") :
-        part.replace(/{{!/sg, "").replace(/!}}/sg, "").replace(/{{.*}}/sg, "")
-      );
-
-      if (null == lang) {
-        lang = part;
-      } else {
-        obj[lang] = null == part.match(/<[a-zA-Z]+>/) ? CN_common.nl_to_br(part) : part;
-        lang = null;
-      }
-      return obj;
-    }, {});
-  }
-
-  /**
-   * ADD DOCS
-   */
   #parse_unit_list(unit_list) {
     if (null == unit_list) return null;
 
@@ -701,34 +689,58 @@ export class CN_render_page extends CN_base_action {
       }
     }
   }
-}
 
-export function CN_update_description(prompt, popup, el, tooltip) {
-  const label_el = el.querySelector("div[name=label]");
-  label_el.querySelector("div[name=description]").innerHTML = prompt;
+  /**
+   * ADD DOCS
+   */
+  static parse_description(text, show_hidden = false) {
+    let lang = null;
+    if (!CN_common.is_string(text)) text = "";
+    return text.split("`").reduce((obj, part) => {
+      // replace hidden and reverse-hidden codes
+      part = (
+        show_hidden ?
+        part.replace(/{{!.*!}}/sg, "").replace(/{{/sg, "").replace(/}}/sg, "") :
+        part.replace(/{{!/sg, "").replace(/!}}/sg, "").replace(/{{.*}}/sg, "")
+      );
 
-  let new_tooltip = null;
-  let i_el = label_el.querySelector("i[name=tooltip]");
-  if (popup) {
-    if (!i_el) {
-      i_el = CN_base_element.html(`
-        <i
-          name="tooltip"
-          class="bi bi-info-circle-fill me-1"
-          data-bs-toggle="tooltip"
-          data-bs-html="true"
-          data-bs-title="${popup.replace(/"/g, "&quot;")}"
-        ></i>
-      `);
-      label_el.prepend(i_el);
-      new_tooltip = new bootstrap.Tooltip(i_el);
-    } else {
-      i_el.setAttribute('data-bs-title', popup.replace(/"/g, "&quot;"));
-    }
-  } else {
-    if (tooltip) tooltip.dispose();
-    if (i_el) i_el.remove();
+      if (null == lang) {
+        lang = part;
+      } else {
+        obj[lang] = null == part.match(/<[a-zA-Z]+>/) ? CN_common.nl_to_br(part) : part;
+        lang = null;
+      }
+      return obj;
+    }, {});
   }
 
-  return new_tooltip;
+  static update_description(prompt, popup, el, tooltip) {
+    const label_el = el.querySelector("div[name=label]");
+    label_el.querySelector("div[name=description]").innerHTML = prompt;
+
+    let new_tooltip = null;
+    let i_el = label_el.querySelector("i[name=tooltip]");
+    if (popup) {
+      if (!i_el) {
+        i_el = CN_base_element.html(`
+          <i
+            name="tooltip"
+            class="bi bi-info-circle-fill me-1"
+            data-bs-toggle="tooltip"
+            data-bs-html="true"
+            data-bs-title="${popup.replace(/"/g, "&quot;")}"
+          ></i>
+        `);
+        label_el.prepend(i_el);
+        new_tooltip = new bootstrap.Tooltip(i_el);
+      } else {
+        i_el.setAttribute('data-bs-title', popup.replace(/"/g, "&quot;"));
+      }
+    } else {
+      if (tooltip) tooltip.dispose();
+      if (i_el) i_el.remove();
+    }
+
+    return new_tooltip;
+  }
 }
